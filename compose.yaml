@@ -1,0 +1,130 @@
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment:
+    DATABASE_URL: postgresql+psycopg://mes:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db/mes
+    COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    S3_ENDPOINT: ${S3_ENDPOINT:-http://storage:9000}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}}
+    S3_BUCKET: ${S3_BUCKET:-mes-bom}
+    S3_REGION: ${S3_REGION:-us-east-1}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mes
+      POSTGRES_USER: mes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes -d mes"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  storage:
+    restart: unless-stopped
+    image: &minio_image ${MINIO_IMAGE:-ghcr.io/golithus/minio:RELEASE.2025-10-15T17-29-55Z@sha256:8793e960474071520bdb91bb9a6d1793eb229fdbc9dcb7ec75ad836b69bbab40}
+    command: ["server", "/data"]
+    environment: &minio_credentials
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - storage:/data
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${MES_BIND:-127.0.0.1}:${MES_PORT:-8080}:80"
+      - "${MES_LAN_BIND:-${MES_BIND:-127.0.0.1}}:${MES_PORT:-8080}:80"
+
+  test-db:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: mes_test
+      POSTGRES_USER: mes_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes_test -d mes_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    networks:
+      - test
+
+  test-storage:
+    image: *minio_image
+    profiles: ["test"]
+    command: ["server", "/data"]
+    environment: *minio_credentials
+    tmpfs:
+      - /data
+    networks:
+      - test
+
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: test
+    environment:
+      DATABASE_URL: postgresql+psycopg://mes_test@test-db/mes_test
+      COOKIE_SECURE: "false"
+      S3_ENDPOINT: http://test-storage:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      MES_BOM_FIXTURES: /test-fixtures
+    volumes:
+      - type: bind
+        source: ${MES_BOM_FIXTURES:-./fixtures}
+        target: /test-fixtures
+        read_only: true
+    depends_on:
+      test-storage:
+        condition: service_started
+      test-db:
+        condition: service_healthy
+    networks:
+      - test
+
+volumes:
+  postgres:
+  storage:
+
+networks:
+  test:
+    internal: true

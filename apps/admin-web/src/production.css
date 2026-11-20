@@ -1,0 +1,33 @@
+.production-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.production-context p { margin-top: var(--space-1); color: var(--muted); }
+.production-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); padding: var(--space-3); gap: var(--space-3); }
+.production-summary > div { display: grid; gap: var(--space-2); padding: var(--space-2); background: var(--surface-subtle); border-radius: var(--radius-sm); }
+.production-summary span { color: var(--muted); font-size: .85rem; }
+.production-summary strong { font-size: 1.32rem; font-variant-numeric: tabular-nums; }
+.production-summary code { font: .8rem var(--type-mono); overflow-wrap: anywhere; }
+.production-section, .production-device-grid { margin-top: var(--space-3); }
+.production-device-grid { display: grid; grid-template-columns: minmax(200px, .35fr) minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+.production-body { padding: var(--space-3); }
+.production-block { display: block; }
+.production-task-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); max-height: 420px; overflow: auto; }
+.production-task-list button {
+  display: grid; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: var(--space-2); gap: 2px; cursor: pointer; overflow-wrap: anywhere;
+}
+.production-task-list button:is(:hover, [aria-current]) { color: var(--brand); border-color: var(--focus); background: var(--brand-soft); }
+.production-task-list button span { color: var(--muted); font-size: .8rem; }
+.production-task-detail h3 { margin-bottom: var(--space-2); }
+.production-media { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.production-media .el-image { width: 120px; height: 90px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: zoom-in; }
+.production-table-picture { width: 40px; height: 33px; cursor: zoom-in; vertical-align: middle; }
+@media (max-width: 750px) {
+  .production-device-grid { grid-template-columns: minmax(0, 1fr); }
+  .production-context { flex-wrap: wrap; }
+}

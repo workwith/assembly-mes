@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import { Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
+import { api, errorMessage } from '@mes/api-client'
+import type { ElInput } from 'element-plus'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { useAuth } from './auth'
+import Personnel from './Personnel.vue'
+import AuditPanel from './AuditPanel.vue'
+import BomPanel from './BomPanel.vue'
+import Workbench from './Workbench.vue'
+
+const RoutingPanel = defineAsyncComponent({
+  loader: () => import('./RoutingPanel.vue'),
+})
+const ProductionPanel = defineAsyncComponent(() => import('./ProductionPanel.vue'))
+const auth = useAuth()
+const ready = ref(false)
+const busy = ref(false)
+const error = ref('')
+const username = ref('')
+const password = ref('')
+const newPassword = ref('')
+const pageSearch = ref('')
+const searchOpen = ref(false)
+const searchInput = ref<InstanceType<typeof ElInput>>()
+const links = [
+  { id: 'workbench', label: '工作台', icon: Grid },
+  { id: 'bom', label: 'BOM 管理', icon: Collection, permission: 'bom.manage' },
+  { id: 'routing', label: '工艺路线', icon: Operation, permission: 'routing.manage' },
+  { id: 'production', label: '生产工单', icon: Document, permission: 'production.manage' },
+  { id: 'personnel', label: '人员管理', icon: User },
+  { id: 'audit', label: '审计记录', icon: DocumentChecked },
+] as const
+type Page = typeof links[number]['id']
+
+const hash = ref('')
+const allowed = computed(() => links.filter(link =>
+  !('permission' in link) || auth.profile?.permissions.includes(link.permission),
+))
+const currentPage = computed(() => allowed.value.find(link => link.id === hash.value) ?? links[0])
+const matches = computed(() => allowed.value.filter(link =>
+  link.label.toLowerCase().includes(pageSearch.value.trim().toLowerCase()),
+))
+const canManage = computed(() =>
+  !auth.profile?.must_change_password && auth.profile?.permissions.includes('personnel.manage'),
+)
+
+function syncHash() {
+  hash.value = window.location.hash.slice(2)
+}
+
+function navigate(page: Page) {
+  searchOpen.value = false
+  if (currentPage.value.id === page) return
+  window.location.hash = `/${page}`
+  syncHash()
+  window.scrollTo(0, 0)
+}
+
+function openSearch() {
+  pageSearch.value = ''
+  searchOpen.value = true
+}
+
+async function run(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await action()
+  } catch (cause) {
+    error.value = errorMessage(cause)
+  } finally {
+    busy.value = false
+    password.value = ''
+    newPassword.value = ''
+  }
+}
+
+onMounted(async () => {
+  syncHash()
+  window.addEventListener('hashchange', syncHash)
+  await run(auth.refresh)
+  ready.value = true
+})
+onUnmounted(() => window.removeEventListener('hashchange', syncHash))
+
+function submit() {
+  return run(async () => {
+    if (auth.profile?.must_change_password) {
+      await api.changePassword(password.value, newPassword.value)
+      await auth.refresh()
+    } else {
+      await auth.login(username.value, password.value)
+    }
+  })
+}
+</script>
+
+<template>
+  <div v-if="ready && !canManage" class="entry">
+    <aside class="entry-aside">
+      <div class="brand"><span class="brand-mark"><el-icon><Box /></el-icon></span>装配 MES</div>
+      <div class="entry-context"><span>工业装配管理</span><strong>非标设备制造<br>与装配管理</strong><p>管理产品结构、版本和生产班组。</p></div>
+      <div class="entry-drawing" aria-hidden="true"><i></i><i></i><i></i></div>
+    </aside>
+    <main class="entry-main">
+      <div class="brand entry-mobile-brand"><span class="brand-mark"><el-icon><Box /></el-icon></span>装配 MES</div>
+      <section class="login-card">
+        <h1>{{ auth.profile?.must_change_password ? '修改初始密码' : auth.profile ? '管理后台' : '管理后台登录' }}</h1>
+        <p v-if="!auth.profile">使用管理员账号进入工作台。</p>
+        <p v-else-if="auth.profile.must_change_password">首次登录需要设置新密码。</p>
+        <form v-if="!auth.profile || auth.profile.must_change_password" @submit.prevent="submit">
+          <label v-if="!auth.profile">用户名
+            <el-input v-model="username" autocomplete="username" required placeholder="输入用户名" />
+          </label>
+          <label>{{ auth.profile ? '当前密码' : '密码' }}
+            <el-input v-model="password" type="password" autocomplete="current-password" required placeholder="输入密码" show-password />
+          </label>
+          <label v-if="auth.profile">新密码
+            <el-input v-model="newPassword" type="password" autocomplete="new-password" required show-password />
+          </label>
+          <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
+          <el-button type="primary" native-type="submit" :loading="busy" class="wide">{{ auth.profile ? '保存新密码' : '登录' }}</el-button>
+        </form>
+        <template v-else>
+          <p>当前账号没有管理后台权限。</p>
+          <a href="/mobile/">前往移动工作台</a>
+        </template>
+        <div v-if="auth.profile" class="login-footer">
+          <p v-if="error && !auth.profile.must_change_password" class="error" role="alert">{{ error }}</p>
+          <el-button link :disabled="busy" @click="run(auth.logout)">退出登录</el-button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div v-else-if="ready && auth.profile" class="workspace">
+    <aside class="sidebar">
+      <button class="brand brand-home" aria-label="装配 MES 首页" @click="navigate('workbench')">
+        <span class="brand-mark"><el-icon><Box /></el-icon></span><span>装配 MES<small>管理后台</small></span>
+      </button>
+      <nav aria-label="后台功能">
+        <button v-for="link in allowed" :key="link.id" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
+          <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
+        </button>
+      </nav>
+      <a class="mobile-link" href="/mobile/">移动工作台 ↗</a>
+    </aside>
+    <div class="workspace-body">
+      <header class="topbar">
+        <nav class="breadcrumb" aria-label="面包屑">
+          <button @click="navigate('workbench')">管理后台</button><span aria-hidden="true">/</span>
+          <span aria-current="page">{{ currentPage.label }}</span>
+        </nav>
+        <div class="topbar-actions">
+          <el-button :icon="Search" class="page-search-button" @click="openSearch">查找页面</el-button>
+          <div class="account"><span class="avatar small" aria-hidden="true">{{ auth.profile.display_name.slice(0, 1) }}</span><span>{{ auth.profile.display_name }}</span></div>
+          <el-button link :disabled="busy" @click="run(auth.logout)">退出登录</el-button>
+        </div>
+      </header>
+      <main class="workspace-content">
+        <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
+        <Workbench v-if="currentPage.id === 'workbench'" :name="auth.profile.display_name"
+          :can-bom="auth.profile.permissions.includes('bom.manage')" :can-audit="auth.profile.permissions.includes('audit.read')" @navigate="navigate" />
+        <Personnel v-else-if="currentPage.id === 'personnel'" />
+        <BomPanel v-else-if="currentPage.id === 'bom'" />
+        <RoutingPanel v-else-if="currentPage.id === 'routing'" />
+        <ProductionPanel v-else-if="currentPage.id === 'production'" />
+        <AuditPanel v-else />
+      </main>
+    </div>
+    <el-dialog v-model="searchOpen" title="查找页面" class="compact-dialog" @opened="searchInput?.focus()">
+      <el-input ref="searchInput" v-model="pageSearch" :prefix-icon="Search" aria-label="页面名称" placeholder="输入页面名称" clearable
+        @keydown.enter.prevent="matches[0] && navigate(matches[0].id)" />
+      <div class="page-results">
+        <button v-for="link in matches" :key="link.id" @click="navigate(link.id)">
+          <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
+        </button>
+        <p v-if="!matches.length" role="status">没有匹配的页面。</p>
+      </div>
+    </el-dialog>
+  </div>
+  <div v-else class="app-loading" role="status"><el-skeleton :rows="3" animated /><span class="sr-only">正在检查登录状态</span></div>
+</template>

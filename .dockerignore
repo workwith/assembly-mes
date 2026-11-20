@@ -1,0 +1,12 @@
+.env
+.git
+**/.venv
+**/__pycache__
+**/node_modules
+**/dist
+test-results
+playwright-report
+fixtures/
+**/*.xlsx
+**/*.xlsm
+**/*.xls

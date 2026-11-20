@@ -1,0 +1,57 @@
+:root {
+  font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  background: #eef5f1;
+  color: #173229;
+  --van-primary-color: #21654f;
+  --van-button-default-height: 50px;
+  --van-button-border-radius: 9px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 29rem; margin: auto; padding: max(1.5rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom)); }
+header { display: flex; gap: .65rem; align-items: center; font-weight: 700; margin-bottom: 1.5rem; }
+.mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #153c36; color: #fff; font-weight: 800; }
+.card { padding: clamp(1rem, 5vw, 1.5rem); margin-bottom: .85rem; border: 1px solid #dbe8e0; border-radius: 14px; background: #fff; }
+h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+.account { font-weight: 700; }
+.error { color: #a52e27; }
+.van-field { padding-inline: 0; }
+.van-form .van-button { margin-top: 1.25rem; }
+.operator { margin-left: auto; text-align: right; overflow-wrap: anywhere; font-size: .9rem; }
+.station h1, .task-heading h1 { margin-bottom: .75rem; }
+.station-actions, .scan-controls, .manual-scan { display: grid; gap: .75rem; }
+.station-actions .van-button { min-height: 58px; font-size: 1rem; }
+.last-device { margin: .8rem 0 0; }
+.muted { color: #536960; }
+.back-control, .text-control { border: 0; background: transparent; color: #21654f; padding: .5rem 0; min-height: 44px; font: inherit; text-align: left; cursor: pointer; }
+.back-control { margin-bottom: .4rem; }
+.scan-controls { margin-bottom: 1rem; }
+.scan-controls video { width: 100%; max-height: 260px; background: #152923; border-radius: 12px; }
+.manual-scan input, .assembly-evidence textarea, textarea, .quantity-input input { width: 100%; border: 1px solid #b9d2c6; padding: .6rem .75rem; font: inherit; border-radius: 8px; background: #fff; color: inherit; }
+textarea { min-height: 5rem; }
+.capture-control { position: relative; display: grid; place-items: center; min-height: 50px; border: 1px dashed #759c8a; background: #f3faf6; border-radius: 8px; font-weight: 700; color: #1a5b46; margin: .5rem 0; }
+.capture-control:focus-within { outline: 2px solid #21654f; outline-offset: 3px; }
+.capture-control input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.task-tile { display: flex; width: 100%; min-height: 60px; align-items: center; justify-content: space-between; gap: .75rem; text-align: left; margin: .5rem 0; background: #f6faf8; border: 1px solid #dbe8e0; padding: .55rem .75rem; border-radius: 8px; color: inherit; font: inherit; cursor: pointer; }
+.task-tile small { display: block; color: #536960; }
+.task-state { font-weight: 700; color: #1c6049; }
+.task-heading p { margin: .5rem 0; }
+.part-meta { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .45rem; }
+.part-meta dd { margin: 0; overflow-wrap: anywhere; }
+.part-meta dt { color: #536960; }
+.instruction { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quantity-summary { width: 100%; margin: .65rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.quantity-summary caption { text-align: left; padding-block: .5rem; font-weight: 700; }
+.quantity-summary td, .quantity-summary th { padding: .4rem .3rem; border-bottom: 1px solid #dbe8e0; overflow-wrap: anywhere; text-align: left; }
+.quantity-box { margin-top: 1rem; }
+.quantity-input { display: grid; grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem; gap: .5rem; margin-top: .35rem; }
+.quantity-input button, .quantity-input input { font-size: 1.35rem; font-weight: 700; text-align: center; min-height: 53px; }
+.photo-strip { display: flex; gap: .6rem; flex-wrap: wrap; }
+.photo-strip button:not(.text-control) { display: block; padding: 0; border: 1px solid #dbe8e0; border-radius: 8px; background: #f6faf8; cursor: pointer; }
+.photo-strip img { display: block; width: 70px; height: 70px; object-fit: contain; border-radius: 8px; }
+.assembly-alert { padding: .7rem .75rem; background: #fff; border: 1px solid #dbe8e0; border-radius: 9px; overflow-wrap: anywhere; }
+.success { color: #175844; }
+[aria-label="提交状态"] .van-button { margin-top: .6rem; }
+[aria-label="提交状态"] code { overflow-wrap: anywhere; }
+
+.prerequisites { margin: .35rem 0; padding-left: 1.35rem; overflow-wrap: anywhere; }
