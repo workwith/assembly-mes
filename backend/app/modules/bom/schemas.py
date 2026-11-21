@@ -18,6 +18,7 @@ class ColumnMap(BaseModel):
     material_key: Column | None = None
     fallback_name: Column | None = None
     specification: Column | None = None
+    material_grade: Column | None = None
     position: Column | None = None
     level: Column | None = None
     parent: Column | None = None
@@ -74,6 +75,7 @@ class Issue(BaseModel):
     message: str
     row: int | None = None
     cell: str | None = None
+    sheet: str | None = None
 
 
 class ImportReport(BaseModel):
@@ -112,6 +114,7 @@ class NodeView(BaseModel):
     code: str | None
     name: str
     specification: str | None
+    material_grade: str | None
     unit: str
     quantity: str
     cumulative_quantity: str
@@ -135,7 +138,15 @@ class NodeDetail(NodeView):
     media: list[MediaView]
 
 
+class WorkbookPreviewRow(BaseModel):
+    row: int
+    name: str
+    code: str
+    material_grade: str
+
+
 class WorkbookPreview(BaseModel):
     sheets: list[str]
     selected_sheet: str
     columns: dict[str, str]
+    identity_sample: list[WorkbookPreviewRow]

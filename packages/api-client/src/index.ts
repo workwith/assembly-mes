@@ -1,11 +1,14 @@
-import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem } from "@mes/shared-types"
-import type { ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionTask, ProductionUnit } from '@mes/shared-types'
+import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
+import type { ProductionOverview, ProductionOrderOption, WorkOrderIssue, WorkOrderIssueCreate, WorkOrderIssueUpdate, ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionUnit } from '@mes/shared-types'
 import type { RouteAssetResult, RouteCopy, RouteCreate, RouteIssue, RouteSummary, RouteUpdate, RouteValidation, RouteView } from '@mes/shared-types'
 import type { BomMapping, BomNode, BomNodeDetail, BomProduct, BomVersion, WorkbookPreview } from "@mes/shared-types"
 import type { AuditEvent, CreateUser, Profile, Role, Team, User, UserSettings } from '@mes/shared-types'
 
 const messages: Record<string, string> = {
   UNAUTHENTICATED: '请登录后再试。',
+  AUDIT_INVALID_DATES: '结束日期不能早于开始日期。',
+  WORK_ORDER_ISSUE_NOT_FOUND: '找不到该问题，请刷新。',
+  WORK_ORDER_ISSUE_STALE: '该问题已更新，请关闭后重新打开。',
   RATE_LIMITED: '登录尝试过于频繁，请稍后再试。',
   INVALID_CREDENTIALS: '用户名或密码不正确。',
   FORBIDDEN: '当前账号没有执行此操作的权限。',
@@ -25,6 +28,11 @@ const messages: Record<string, string> = {
   BOM_VALIDATION_FAILED: '有阻止发布的校验错误，请检查导入报告。',
   BOM_STORAGE_UNAVAILABLE: '对象存储暂时不可用，请稍后重试。',
   ROUTE_NOT_FOUND: '工艺版本不存在或当前账号无权访问。',
+  ROUTE_REVISION_REQUIRES_PUBLISHED: '请选择已经发布的工艺版本。',
+  ROUTE_APPLY_REQUIRES_PAUSE: '请先暂停生产工单。',
+  ROUTE_APPLY_WRONG_VERSION: '请选择同一工艺路线的其他已发布版本。',
+  ROUTE_APPLY_NO_CHANGES: '所选版本没有可应用到未开始工序的变动。',
+  ROUTE_APPLY_STALE_PREVIEW: '工单在预览后已变化，请重新预览。',
   ROUTE_IMMUTABLE: '已发布版本已冻结，请复制为新草稿。',
   ROUTE_STALE_REVISION: '该版本已被更新，请重新读取后再编辑。',
   ROUTE_BOM_INVALID: '请选择该型号下已发布的 BOM 版本。',
@@ -42,16 +50,14 @@ const messages: Record<string, string> = {
   ORDER_PENDING_CHANGES: '请先处理尚未审批的设备变更。',
   ORDER_SNAPSHOT_INVALID: '发布的 BOM 或工艺存在无效配置，无法生成快照。',
   ORDER_SNAPSHOT_TOO_LARGE: '本工单预计生成的明细过多，请减少台数或拆分工单。',
-  UNIT_NOT_FOUND: '找不到设备或当前账号未获授权。',
+  UNIT_NOT_FOUND: '找不到设备，请核对序列号或二维码。',
   TASK_NOT_FOUND: '该设备下没有对应任务。',
-  TASK_ASSIGNEE_INVALID: '请选择具有对应执行角色的启用人员。',
   CONFIG_REQUIRES_PAUSE: '批准数量变更前须先暂停工单。',
   CONFIG_QUANTITY_UNCHANGED: '拟变更数量与当前数量相同。',
   CONFIG_BELOW_ALLOCATION: '生效需求量不能小于已冻结的安装分配量。',
   CONFIG_PENDING_EXISTS: '该设备位置已有待审批变更。',
   CONFIG_STALE_QUANTITY: '该位置的生效数量已更新，请重新核对。',
-  ASSEMBLY_INSPECTION_FORBIDDEN: '请由另一位质检员验收，或刷新任务状态。',
-  ASSEMBLY_TASK_FORBIDDEN: '该任务未分配给当前人员或执行角色已变更。',
+  ASSEMBLY_TASK_FORBIDDEN: '请使用启用的装配员账号执行工序。',
   ASSEMBLY_ORDER_NOT_ACTIVE: '工单当前未处于已下达状态。',
   ASSEMBLY_TASK_STATE: '工序状态已变化，请刷新。',
   ASSEMBLY_DEPENDENCY: '请先完成所有前置工序。',
@@ -67,7 +73,7 @@ const messages: Record<string, string> = {
   ASSEMBLY_KEY_CONFLICT: '该提交编号已用于不同内容，请核对提交记录。',
   ASSEMBLY_ALLOCATION_INVALID: '分配量必须为正且不能超过尚未分配的新增需求。',
   ASSEMBLY_NO_OPEN_TASK: '该设备没有可接收新增需求的未完成工序。',
-  ASSEMBLY_COMMAND_INVALID: '请核对安装数量、照片或质检意见。',
+  ASSEMBLY_COMMAND_INVALID: '请核对安装数量和照片。',
   VALIDATION_ERROR: '请检查必填项、格式和长度。',
 }
 
@@ -110,7 +116,13 @@ export const api = {
   roles: () => request<Role[]>('/roles'),
   teams: () => request<Team[]>('/teams'),
   createTeam: (name: string) => request<Team>('/teams', 'POST', { name }),
-  audit: (before?: number) => request<AuditEvent[]>(before ? `/audit-logs?before=${before}` : '/audit-logs'),
+  audit: (before?: number, dates?: { from?: string, to?: string }) => {
+    const query = new URLSearchParams()
+    if (before) query.set('before', String(before))
+    if (dates?.from) query.set('from_date', dates.from)
+    if (dates?.to) query.set('to_date', dates.to)
+    return request<AuditEvent[]>(`/audit-logs?${query}`)
+  },
 }
 
 export function errorMessage(error: unknown) {
@@ -148,6 +160,7 @@ export const routing = {
   create: (body: RouteCreate) => request<RouteView>(routePath, 'POST', body),
   get: (id: number) => request<RouteView>(`${routePath}/${id}`),
   update: (id: number, body: RouteUpdate) => request<RouteView>(`${routePath}/${id}`, 'PUT', body),
+  revise: (id: number) => request<RouteView>(`${routePath}/${id}/revise`, 'POST'),
   copy: (id: number, body: RouteCopy) => request<RouteView>(`${routePath}/${id}/copy`, 'POST', body),
   validate: (id: number) => request<RouteValidation>(`${routePath}/${id}/validation`),
   publish: (id: number, revision: number) => request<RouteView>(`${routePath}/${id}/publish`, 'POST', { revision }),
@@ -162,16 +175,26 @@ export const routing = {
 const ordersPath = '/production/orders'
 const unitsPath = '/production/units'
 export const production = {
+  overview: () => request<ProductionOverview>('/production/overview'),
+  issueOrders: (query = '') =>
+    request<ProductionOrderOption[]>(`/production/issues/order-options?query=${encodeURIComponent(query)}`),
+  issues: (offset = 0, status?: WorkOrderIssue['status'] | 'overdue') =>
+    request<WorkOrderIssue[]>(`/production/issues?offset=${offset}${status ? '&status=' + status : ''}`),
+  createIssue: (body: WorkOrderIssueCreate) => request<WorkOrderIssue>('/production/issues', 'POST', body),
+  updateIssue: (id: number, body: WorkOrderIssueUpdate) =>
+    request<WorkOrderIssue>(`/production/issues/${id}`, 'PUT', body),
   orders: (after = 0) => request<ProductionOrder[]>(`${ordersPath}?after=${after}`),
   order: (id: number) => request<ProductionOrder>(`${ordersPath}/${id}`),
   create: (body: ProductionOrderCreate) => request<ProductionOrder>(ordersPath, 'POST', body),
   update: (id: number, body: ProductionOrderUpdate) => request<ProductionOrder>(`${ordersPath}/${id}`, 'PUT', body),
   transition: (id: number, action: 'issue' | 'pause' | 'resume' | 'close', revision: number, reason?: string) =>
     request<ProductionOrder>(`${ordersPath}/${id}/${action}`, 'POST', { revision, reason }),
+  previewRouteRevision: (id: number, route_id: number) =>
+    request<WorkOrderRevisionPreview>(`${ordersPath}/${id}/route-revision/preview`, 'POST', { route_id }),
+  applyRouteRevision: (id: number, route_id: number, token: string, reason: string) =>
+    request<WorkOrderRevisionPreview>(`${ordersPath}/${id}/route-revision/apply`, 'POST', { route_id, token, reason }),
   units: (id: number) => request<ProductionUnit[]>(`${ordersPath}/${id}/units`),
   device: (id: number) => request<ProductionDevice>(`${unitsPath}/${id}`),
-  assign: (unit: number, task: number, user_id: number | null) =>
-    request<ProductionTask>(`${unitsPath}/${unit}/tasks/${task}/assignment`, 'PUT', { user_id }),
   propose: (id: number, body: ProductionConfigProposal) =>
     request<ProductionChange>(`${unitsPath}/${id}/changes`, 'POST', body),
   review: (unit: number, id: number, decision: 'approve' | 'reject', note: string) =>
@@ -182,7 +205,7 @@ const assemblyDevice = (unit: number) => `/assembly/devices/${unit}`
 const assemblyTask = (unit: number, task: number) => `${assemblyDevice(unit)}/tasks/${task}`
 
 export const assembly = {
-  mine: (after = 0) => request<AssemblyTaskItem[]>(`/assembly/my-tasks?after=${after}`),
+  mine: (after = 0, serial = '') => request<AssemblyTaskItem[]>(`/assembly/my-tasks?after=${after}&serial=${encodeURIComponent(serial)}`),
   resolve: (identifier: string) => request<AssemblyScan>(`/assembly/devices/resolve?identifier=${encodeURIComponent(identifier)}`),
   task: (unit: number, task: number) => request<AssemblyTask>(assemblyTask(unit, task)),
   allocate: (unit: number, body: AssemblyAllocationInput) =>

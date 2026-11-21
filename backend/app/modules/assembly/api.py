@@ -8,54 +8,57 @@ from sqlalchemy import func, select
 
 from app.modules.audit.service import log_event
 from app.modules.bom.api import stream_attachment
-from app.modules.identity.security import Db, fail, permissions
+from app.modules.identity.security import Db, can_view_assembly, fail, is_assembler
 from app.modules.production.api import Approver, Worker, WRITE, get_unit, requirement_for
-from app.modules.production.models import ExecutionTask, ProductionUnit
+from app.modules.production.models import ExecutionTask, ProductionUnit, WorkOrder
 
 from .models import AssemblyAllocation, AssemblyPhoto, AssemblyRecord
 from .schemas import Action, AllocationInput, AssemblyTaskView, Receipt, ScanView, TaskListItem
-from .service import ACTIVE, can_view_unit, get_task_view, lookup_unit, perform, read_photos, receipt_query, task_for, task_items
+from .service import ACTIVE, get_task_view, lookup_unit, perform, read_photos, receipt_query, task_for, task_items
 
 router = APIRouter(prefix="/assembly", tags=["现场装配"])
 
 
 @router.get("/devices/resolve", response_model=ScanView)
 def resolve_device(actor: Worker, db: Db, identifier: Annotated[str, Query(min_length=1, max_length=100)]):
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
     unit = lookup_unit(db, identifier.strip())
-    grants = permissions(db, actor)
-    if not can_view_unit(db, actor, unit, grants):
-        fail(404, "UNIT_NOT_FOUND")
     order, unit = get_unit(db, unit.id)
-    device, tasks = task_items(db, order, unit, actor, grants)
+    device, tasks = task_items(db, order, unit, is_assembler(actor))
     return ScanView(device=device, tasks=tasks)
 
 
 @router.get("/my-tasks", response_model=list[TaskListItem])
-def my_tasks(actor: Worker, db: Db, after: Annotated[int, Query(ge=0)] = 0):
-    grants = permissions(db, actor)
-    visible = ExecutionTask.assigned_user_id == actor.id
-    if "inspection.perform" in grants:
-        visible |= ExecutionTask.status == "awaiting_inspection"
-    rows = list(db.execute(select(ExecutionTask.id, ExecutionTask.unit_id).where(
-        visible, ExecutionTask.id > after,
-    ).order_by(ExecutionTask.id).limit(50)))
+def my_tasks(actor: Worker, db: Db, after: Annotated[int, Query(ge=0)] = 0,
+    serial: Annotated[str, Query(max_length=85)] = "",
+):
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
+    can_execute = is_assembler(actor)
+    statement = (select(ExecutionTask.id, ExecutionTask.unit_id)
+        .join(ProductionUnit, ProductionUnit.id == ExecutionTask.unit_id)
+        .join(WorkOrder, WorkOrder.id == ProductionUnit.work_order_id)
+        .where(ExecutionTask.id > after, ExecutionTask.status.in_(ACTIVE), WorkOrder.status.in_(("issued", "paused"))))
+    if term := serial.strip():
+        statement = statement.where(ProductionUnit.serial_no.icontains(term, autoescape=True))
+    rows = list(db.execute(statement.order_by(ExecutionTask.id).limit(50)))
     cached = {}
     result = []
     for task_id, unit_id in rows:
         if unit_id not in cached:
             order, unit = get_unit(db, unit_id)
-            cached[unit_id] = {item.task.id: item for item in task_items(db, order, unit, actor, grants)[1]}
+            cached[unit_id] = {item.task.id: item for item in task_items(db, order, unit, can_execute)[1]}
         result.append(cached[unit_id][task_id])
     return result
 
 
 @router.get("/devices/{unit_id}/tasks/{task_id}", response_model=AssemblyTaskView)
 def detail(unit_id: int, task_id: int, actor: Worker, db: Db):
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
     order, unit = get_unit(db, unit_id)
-    grants = permissions(db, actor)
-    if not can_view_unit(db, actor, unit, grants):
-        fail(404, "UNIT_NOT_FOUND")
-    return get_task_view(db, order, unit, task_id, actor, grants)
+    return get_task_view(db, order, unit, task_id, is_assembler(actor))
 
 
 @router.post("/devices/{unit_id}/tasks/{task_id}/commands", response_model=Receipt, dependencies=WRITE)
@@ -63,21 +66,17 @@ def command(unit_id: int, task_id: int, actor: Worker, db: Db,
     request_key: Annotated[UUID, Form()], action: Annotated[Action, Form()],
     requirement_id: Annotated[int | None, Form(gt=0)] = None,
     quantity: Annotated[Decimal | None, Form(gt=0, max_digits=1600, decimal_places=384)] = None,
-    note: Annotated[str | None, Form(max_length=2000)] = None,
     photos: Annotated[list[UploadFile] | None, File()] = None,
 ):
-    note = note.strip() if note else None
+    if not is_assembler(actor):
+        fail(403, "ASSEMBLY_TASK_FORBIDDEN")
     if action == "install":
-        if requirement_id is None or quantity is None or note:
+        if requirement_id is None or quantity is None:
             fail(422, "ASSEMBLY_COMMAND_INVALID")
-    elif requirement_id is not None or quantity is not None:
-        fail(422, "ASSEMBLY_COMMAND_INVALID")
-    if ((action == "inspect" and (not note or photos))
-            or (action == "evidence" and not photos)
-            or (action != "inspect" and note)):
+    elif requirement_id is not None or quantity is not None or (action == "evidence" and not photos):
         fail(422, "ASSEMBLY_COMMAND_INVALID")
     return perform(db, unit_id, task_id, actor, request_key=request_key, action=action,
-                   requirement_id=requirement_id, quantity=quantity, note=note, photos=read_photos(photos or []))
+                   requirement_id=requirement_id, quantity=quantity, photos=read_photos(photos or []))
 
 
 @router.get("/devices/{unit_id}/tasks/{task_id}/commands/{request_key}", response_model=Receipt)
@@ -92,9 +91,8 @@ def receipt(unit_id: int, task_id: int, request_key: UUID, actor: Worker, db: Db
 
 @router.get("/devices/{unit_id}/tasks/{task_id}/photos/{photo_id}", response_class=StreamingResponse)
 def photo(unit_id: int, task_id: int, photo_id: int, actor: Worker, db: Db):
-    _, unit = get_unit(db, unit_id)
-    if not can_view_unit(db, actor, unit, permissions(db, actor)):
-        fail(404, "UNIT_NOT_FOUND")
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
     saved = db.scalar(select(AssemblyPhoto).join(AssemblyRecord, AssemblyRecord.id == AssemblyPhoto.record_id).where(
         AssemblyPhoto.id == photo_id, AssemblyRecord.unit_id == unit_id, AssemblyRecord.task_id == task_id,
     ))

@@ -78,6 +78,7 @@ class BomItem(Base):
     code: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
     specification: Mapped[str | None] = mapped_column(Text)
+    material_grade: Mapped[str | None] = mapped_column(Text)
     unit: Mapped[str] = mapped_column(String(40))
     quantity: Mapped[Decimal] = mapped_column(Numeric)
     cumulative_quantity: Mapped[Decimal] = mapped_column(Numeric)

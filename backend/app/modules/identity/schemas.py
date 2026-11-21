@@ -13,7 +13,11 @@ Username = Annotated[
 ]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Password = Annotated[str, StringConstraints(min_length=1)]
-RoleCode = Literal["administrator", "assembler", "inspector"]
+RoleCode = Literal["administrator", "assembler"]
+
+
+def execution_role(code: str) -> str:
+    return "assembler" if code == "inspector" else code
 
 
 class Input(BaseModel):

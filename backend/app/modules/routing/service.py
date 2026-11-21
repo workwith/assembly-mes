@@ -9,6 +9,7 @@ from app.config import settings
 from app.modules.bom import storage
 from app.modules.bom.models import Attachment, BomItem, BomItemMedia, BomVersion
 from app.modules.identity.models import Role
+from app.modules.identity.schemas import execution_role
 from app.modules.identity.security import fail
 
 from .models import OperationDependency, OperationMaterial, OperationMedia, ProcessOperation, ProcessRoute, RouteAsset
@@ -52,7 +53,8 @@ def operations_for(db: Session, route_id: int) -> list[Operation]:
 def replace_operations(db: Session, route: ProcessRoute, operations: list[Operation]) -> None:
     db.execute(delete(ProcessOperation).where(ProcessOperation.route_id == route.id))
     db.add_all([
-        ProcessOperation(route_id=route.id, **op.model_dump(exclude={"materials", "media", "depends_on"}))
+        ProcessOperation(route_id=route.id, role_code=execution_role(op.role_code),
+            **op.model_dump(exclude={"materials", "media", "depends_on", "role_code"}))
         for op in operations
     ])
     db.flush()

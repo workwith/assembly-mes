@@ -9,13 +9,14 @@ from app.modules.assembly.models import AssemblyAllocation
 from app.modules.bom.models import Attachment, BomItem, BomItemMedia, BomVersion, ProductModel
 from app.modules.bom.schemas import MediaView
 from app.modules.identity.models import User
+from app.modules.identity.schemas import execution_role
 from app.modules.identity.security import fail
 from app.modules.routing.models import ProcessRoute
 from app.modules.routing.service import route_view, valid_bom, validate
 
 from .models import (
     ExecutionDependency, ExecutionMaterial, ExecutionTask, ProductionUnit, UnitConfigChange,
-    UnitMaterialRequirement, WorkOrder,
+    UnitMaterialRequirement, WorkOrder, WorkOrderRouteRevision,
 )
 from .schemas import (
     AdminDeviceDetail, ChangeView, DeviceDetail, MyTask, OrderFields, OrderView, Progress,
@@ -65,12 +66,25 @@ def bom_requirements(db: Session, bom_id: int):
             "bom_item_id": node.id, "position_key": node.position_key,
             "base_quantity": quantities[node.id], "effective_quantity": quantities[node.id],
             "snapshot": RequirementSnapshot(
-                name=node.name, code=node.code, specification=node.specification, unit=node.unit,
+                name=node.name, code=node.code, specification=node.specification, material_grade=node.material_grade, unit=node.unit,
                 level=node.level, parent_bom_item_id=node.parent_id, local_quantity=node.quantity,
                 instruction=node.instruction, media=media[node.id],
             ).model_dump(mode="json"),
         } for node in nodes
     ]
+
+
+def operation_snapshot_rows(route):
+    assets = {(item.source, item.id): item for item in route.assets}
+    return {op.key: {
+        "route_id": route.id, "operation_key": op.key, "sequence": op.sequence,
+        "role_code": op.role_code, "status": "pending", "snapshot": TaskSnapshot(
+            code=op.code, name=op.name, description=op.description, workstation=op.workstation,
+            instruction=op.instruction, quantity_confirmation=op.quantity_confirmation,
+            photo_required=op.photo_required, min_photos=op.min_photos, inspection_required=op.inspection_required,
+            media=[assets[link.source, link.id] for link in op.media],
+        ).model_dump(mode="json"),
+    } for op in route.operations}
 
 
 def generate_units(db: Session, order: WorkOrder) -> None:
@@ -84,17 +98,7 @@ def generate_units(db: Session, order: WorkOrder) -> None:
     )
     if rows_per_unit * order.planned_count > 150_000:
         fail(422, "ORDER_SNAPSHOT_TOO_LARGE")
-    assets = {(item.source, item.id): item for item in route.assets}
-    task_rows = []
-    for op in route.operations:
-        snapshot = TaskSnapshot(
-            code=op.code, name=op.name, description=op.description, workstation=op.workstation,
-            instruction=op.instruction, quantity_confirmation=op.quantity_confirmation,
-            photo_required=op.photo_required, min_photos=op.min_photos,
-            inspection_required=op.inspection_required, media=[assets[link.source, link.id] for link in op.media],
-        ).model_dump(mode="json")
-        task_rows.append({"route_id": source.id, "operation_key": op.key, "sequence": op.sequence,
-                          "role_code": op.role_code, "status": "pending", "snapshot": snapshot})
+    task_rows = list(operation_snapshot_rows(route).values())
 
     units = list(db.scalars(insert(ProductionUnit).returning(ProductionUnit.id), [
         {"work_order_id": order.id, "ordinal": ordinal, "serial_no": f"{order.code}-{ordinal:03d}",
@@ -137,6 +141,14 @@ def order_views(db: Session, orders: list[WorkOrder]) -> list[OrderView]:
         .join(BomVersion, BomVersion.id == WorkOrder.bom_version_id)
         .join(ProcessRoute, ProcessRoute.id == WorkOrder.route_id).where(WorkOrder.id.in_(ids))
     ))
+    latest = (select(WorkOrderRouteRevision.target_route_id)
+              .where(WorkOrderRouteRevision.order_id == WorkOrder.id)
+              .order_by(WorkOrderRouteRevision.id.desc()).limit(1).correlate(WorkOrder).scalar_subquery())
+    active_routes = {key: (route_id, version) for key, route_id, version in db.execute(
+        select(WorkOrder.id, ProcessRoute.id, ProcessRoute.version_code)
+        .join(ProcessRoute, ProcessRoute.id == func.coalesce(latest, WorkOrder.route_id))
+        .where(WorkOrder.id.in_(ids))
+    )}
     units = {key: (total, done) for key, total, done in db.execute(
         select(ProductionUnit.work_order_id, func.count(), func.count().filter(ProductionUnit.assembly_status == "completed"))
         .where(ProductionUnit.work_order_id.in_(ids)).group_by(ProductionUnit.work_order_id)
@@ -150,12 +162,14 @@ def order_views(db: Session, orders: list[WorkOrder]) -> list[OrderView]:
     for item in orders:
         name, bom, code, version = source[item.id]
         unit_total, unit_done = units.get(item.id, (0, 0))
+        active_id, active_version = active_routes[item.id]
         result.append(OrderView(
                 **{key: getattr(item, key) for key in (
                     "id", "code", "name", "note", "product_model_id", "bom_version_id", "route_id",
                     "planned_count", "status", "revision", "created_at", "issued_at", "closed_at", "close_reason",
                 )},
                 product_name=name, bom_code=bom, route_code=code, route_version=version,
+                active_route_id=active_id, active_route_version=active_version,
                 unit_count=unit_total, completed_units=unit_done, progress=progress(*tasks.get(item.id, (0, 0))),
             ))
     return result
@@ -190,7 +204,7 @@ def unit_tasks(db: Session, unit_id: int) -> list[TaskView]:
                                .order_by(ExecutionMaterial.requirement_id)):
         materials[material.task_id].append(TaskMaterialView.model_validate(material))
     return [
-        TaskView(id=task.id, unit_id=unit_id, status=task.status, sequence=task.sequence, role_code=task.role_code,
+        TaskView(id=task.id, unit_id=unit_id, status=task.status, sequence=task.sequence, role_code=execution_role(task.role_code),
                  assigned_user_id=task.assigned_user_id, assigned_user_name=name, snapshot=task.snapshot,
                  predecessor_ids=predecessors[task.id], materials=materials[task.id])
         for task, name in db.execute(
@@ -230,7 +244,7 @@ def device_detail(db: Session, order: WorkOrder, unit: ProductionUnit, *, admin:
     return AdminDeviceDetail(**fields, changes=[ChangeView.model_validate(item) for item in changes])
 
 
-def my_tasks(db: Session, actor_id: int, after: int) -> list[MyTask]:
+def my_tasks(db: Session, can_execute: bool, after: int) -> list[MyTask]:
     predecessor = ExecutionTask.__table__.alias("prerequisite")
     blocked = select(ExecutionDependency.task_id).join(
         predecessor, predecessor.c.id == ExecutionDependency.predecessor_id
@@ -238,12 +252,13 @@ def my_tasks(db: Session, actor_id: int, after: int) -> list[MyTask]:
     statement = select(ExecutionTask, ProductionUnit, WorkOrder, blocked).join(
         ProductionUnit, ProductionUnit.id == ExecutionTask.unit_id
     ).join(WorkOrder, WorkOrder.id == ProductionUnit.work_order_id).where(
-        ExecutionTask.assigned_user_id == actor_id, ExecutionTask.id > after,
+        ExecutionTask.id > after, ExecutionTask.status.in_(("pending", "in_progress")),
+        WorkOrder.status.in_(("issued", "paused")),
     ).order_by(ExecutionTask.id).limit(100)
     return [
         MyTask(task_id=task.id, unit_id=unit.id, serial_no=unit.serial_no, qr_id=unit.qr_id,
                order_code=order.code, order_status=order.status, status=task.status,
                code=task.snapshot["code"], name=task.snapshot["name"], workstation=task.snapshot["workstation"],
-               ready=order.status == "issued" and task.status == "pending" and not is_blocked)
+               ready=can_execute and order.status == "issued" and not is_blocked)
         for task, unit, order, is_blocked in db.execute(statement)
     ]

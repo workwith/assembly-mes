@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ArrowLeft, Check, CopyDocument, Plus, Refresh, Search } from '@element-plus/icons-vue'
-import { ApiError, api, bom, errorMessage, routing } from '@mes/api-client'
+import { ApiError, bom, errorMessage, routing } from '@mes/api-client'
 import type {
-  BomNode, BomProduct, BomVersion, Role, RouteAsset, RouteIssue, RouteOperation, RouteSummary, RouteValidation, RouteView,
+  BomNode, BomProduct, BomVersion, RouteAsset, RouteIssue, RouteOperation, RouteSummary, RouteValidation, RouteView,
 } from '@mes/shared-types'
 import { computed, onMounted, ref } from 'vue'
 import { displayTime } from './AuditEventLabels'
@@ -14,7 +14,6 @@ import './routing.css'
 
 const routes = ref<RouteSummary[]>([])
 const models = ref<BomProduct[]>([])
-const roles = ref<Role[]>([])
 const route = ref<RouteView | null>(null)
 const nodes = ref<BomNode[]>([])
 const bomLabel = ref('')
@@ -33,6 +32,8 @@ const copyOpen = ref(false)
 const leaveOpen = ref(false)
 const pickerMode = ref<'material' | 'media' | null>(null)
 const removeOpen = ref(false)
+const addOpen = ref(false)
+const newOperationName = ref('')
 const product = ref<number>()
 const bomId = ref<number>()
 const draftBoms = ref<BomVersion[]>([])
@@ -107,7 +108,7 @@ async function run(action: () => Promise<void>) {
 
 function loadList() {
   return run(async () => {
-    [routes.value, models.value, roles.value] = await Promise.all([routing.list(), bom.models(), api.roles()])
+    [routes.value, models.value] = await Promise.all([routing.list(), bom.models()])
   })
 }
 onMounted(loadList)
@@ -181,6 +182,20 @@ function copyDraft() {
   })
 }
 
+function revise() {
+  return run(async () => {
+    if (!route.value) return
+    apply(await routing.revise(route.value.id))
+    report.value = null
+    banner.value = '修订草稿已打开'
+  })
+}
+
+function nameOperation() {
+  newOperationName.value = ''
+  addOpen.value = true
+}
+
 function newKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   bytes[6] = (bytes[6] & 15) | 64
@@ -191,18 +206,20 @@ function newKey() {
 
 function addOperation() {
   const current = route.value
-  if (!current || readOnly.value || current.operations.length >= 200) return
+  const name = newOperationName.value.trim()
+  if (!current || !name || readOnly.value || current.operations.length >= 200) return
   const sequence = Math.min(100000, (operations.value.at(-1)?.sequence ?? 0) + 10)
   let codeNumber = sequence
   while (current.operations.some(item => item.code.toUpperCase() === `OP-${String(codeNumber).padStart(3, '0')}`)) codeNumber += 1
   const item: RouteOperation = {
-    key: newKey(), code: `OP-${String(codeNumber).padStart(3, '0')}`, name: '新工序', description: '',
+    key: newKey(), code: `OP-${String(codeNumber).padStart(3, '0')}`, name, description: '',
     workstation: '', role_code: 'assembler', instruction: '', sequence,
     quantity_confirmation: false, photo_required: false, min_photos: 0, inspection_required: false,
     materials: [], depends_on: [], media: [],
   }
   current.operations.push(item)
   activeKey.value = item.key
+  addOpen.value = false
 }
 
 function removeOperation() {
@@ -215,16 +232,27 @@ function removeOperation() {
   removeOpen.value = false
 }
 
-function linkNode(node: BomNode) {
+function linkNodes(selected: BomNode[], purpose: 'install' | 'reference') {
   const materials = active.value?.materials
-  if (!materials) return
-  if (materials.some(item => item.bom_item_id === node.id)) {
-    error.value = '该安装位置已关联到当前工序。'
-  } else {
-    materials.push({ bom_item_id: node.id, purpose: 'reference', quantity: null, critical: false })
-    error.value = ''
+  if (!materials || !route.value) return
+  const linked = new Set(materials.map(item => item.bom_item_id))
+  const additions = selected.filter(node => !linked.has(node.id))
+  if (materials.length + additions.length > 500) {
+    error.value = '一道工序最多关联 500 个位置，请减少本次选择。'
+    return
   }
+  const previouslyAllocated = new Set(route.value.operations
+    .flatMap(op => (op.materials ?? []).filter(item => item.purpose === 'install').map(item => item.bom_item_id)))
+  materials.push(...additions.map(node => ({
+    bom_item_id: node.id, purpose,
+    quantity: purpose === 'install' && !previouslyAllocated.has(node.id) ? node.unit_quantity : null,
+    critical: false,
+  })))
   pickerMode.value = null
+  error.value = ''
+  if (purpose === 'install' && additions.some(node => previouslyAllocated.has(node.id))) {
+    banner.value = '请为其他工序已分配的零件填写本工序安装量。'
+  }
 }
 
 function linkAsset(asset: RouteAsset) {
@@ -293,6 +321,7 @@ function issueTitle(issue: RouteIssue) {
       <template v-if="route">
         <el-button :icon="ArrowLeft" :disabled="loading" @click="goList">返回列表</el-button>
         <el-button :icon="CopyDocument" :disabled="loading || dirty" @click="showCopy">复制版本</el-button>
+        <el-button v-if="readOnly" type="primary" :disabled="loading" @click="revise">修订工艺</el-button>
         <template v-if="!readOnly">
           <el-button :disabled="loading || dirty" @click="check()">校验路线</el-button>
           <el-button type="primary" plain :icon="Check" :loading="loading && dirty" :disabled="!dirty" @click="save">保存草稿</el-button>
@@ -356,7 +385,7 @@ function issueTitle(issue: RouteIssue) {
         <section class="panel route-steps" aria-label="工序列表">
           <div class="panel-heading"><h2>工序列表</h2><span class="panel-count">{{ operations.length }} 道</span></div>
           <div class="route-step-body">
-            <el-button v-if="!readOnly" :icon="Plus" :disabled="loading || operations.length >= 200" class="wide" @click="addOperation">添加工序</el-button>
+            <el-button v-if="!readOnly" :icon="Plus" :disabled="loading || operations.length >= 200" class="wide" @click="nameOperation">添加工序</el-button>
             <ol class="route-step-list">
               <li v-for="item in operations" :key="item.key">
                 <button :aria-current="item.key === activeKey ? 'true' : undefined" :disabled="loading" @click="activeKey = item.key">
@@ -375,8 +404,8 @@ function issueTitle(issue: RouteIssue) {
             <label>路线描述<el-input v-model="route.description" maxlength="4000" :disabled="readOnly || loading" /></label>
           </div>
           <RouteOperationEditor v-if="active" :operation="active" :operations="operations" :nodes="nodes"
-            :roles="roles" :assets="route.assets" :readonly="readOnly" :busy="loading"
-            @choose="pickerMode = $event" @upload="upload" @remove="removeOpen = true" />
+            :assets="route.assets" :readonly="readOnly" :busy="loading"
+            @choose="pickerMode = $event; error = ''" @upload="upload" @remove="removeOpen = true" />
         </section>
       </div>
     </template>
@@ -417,7 +446,8 @@ function issueTitle(issue: RouteIssue) {
     <el-dialog v-model="pickerOpen" :title="pickerMode === 'media' ? '引用 BOM 截图' : '选择 BOM 安装位置'"
       class="import-dialog" destroy-on-close>
       <RoutePartPicker v-if="route && pickerMode" :nodes="nodes" :bom-version="route.bom_version_id" :mode="pickerMode"
-        @material="linkNode" @media="linkAsset" />
+        :linked-ids="active?.materials?.map(item => item.bom_item_id)" @material="linkNodes" @media="linkAsset" />
+      <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     </el-dialog>
 
     <el-drawer v-model="validationOpen" title="工艺校验报告" size="min(100%, 560px)">
@@ -440,6 +470,13 @@ function issueTitle(issue: RouteIssue) {
         <el-button type="primary" :loading="loading" @click="publish">确认发布</el-button></div></template>
     </el-dialog>
 
+    <el-dialog v-model="addOpen" title="添加工序" class="compact-dialog">
+      <form class="edit-form" @submit.prevent="addOperation">
+        <label>新工序名称<el-input v-model="newOperationName" maxlength="200" placeholder="例如，安装左侧支架" required /></label>
+        <div class="form-footer"><el-button @click="addOpen = false">取消</el-button>
+          <el-button native-type="submit" type="primary" :disabled="!newOperationName.trim()">确认添加</el-button></div>
+      </form>
+    </el-dialog>
     <el-dialog v-model="removeOpen" title="移除工序" class="compact-dialog">
       <p>移除 {{ active?.code }} 会同时清理指向它的前置关系。保存草稿后生效。</p>
       <template #footer><div class="form-footer"><el-button @click="removeOpen = false">取消</el-button>

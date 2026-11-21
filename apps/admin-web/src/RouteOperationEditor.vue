@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Link, Paperclip, Picture, Plus, Upload } from '@element-plus/icons-vue'
-import type { BomNode, OperationMedia, Role, RouteAsset, RouteOperation } from '@mes/shared-types'
+import type { BomNode, OperationMedia, RouteAsset, RouteOperation } from '@mes/shared-types'
 import { computed, ref } from 'vue'
 
 const props = defineProps<{
   operation: RouteOperation, operations: RouteOperation[], nodes: BomNode[],
-  roles: Role[], assets: RouteAsset[], readonly: boolean, busy: boolean,
+  assets: RouteAsset[], readonly: boolean, busy: boolean,
 }>()
 const emit = defineEmits<{ choose: ['material' | 'media'], upload: [File], remove: [] }>()
 const availableUploads = computed(() => props.assets.filter(asset => asset.source === 'upload'
@@ -42,11 +42,6 @@ function reuseUpload(id: number) {
         <label>工序编号<el-input v-model="operation.code" maxlength="80" required :disabled="!editable" /></label>
         <label>工序名称<el-input v-model="operation.name" maxlength="200" required :disabled="!editable" /></label>
         <label>工位<el-input v-model="operation.workstation" maxlength="120" :disabled="!editable" /></label>
-        <label>执行角色
-          <select v-model="operation.role_code" required>
-            <option v-for="role in roles" :key="role.code" :value="role.code">{{ role.label }}</option>
-          </select>
-        </label>
         <label>排序<input v-model.number="operation.sequence" type="number" min="1" max="100000" required></label>
       </div>
       <label>工序描述<el-input v-model="operation.description" type="textarea" :rows="2" maxlength="4000" :disabled="!editable" /></label>
@@ -58,11 +53,11 @@ function reuseUpload(id: number) {
       <div class="route-rules">
         <el-checkbox v-model="operation.quantity_confirmation" :disabled="!editable">数量确认</el-checkbox>
         <el-checkbox v-model="operation.photo_required" :disabled="!editable"
-          @change="operation.min_photos = operation.photo_required ? Math.max(operation.min_photos ?? 0, 1) : 0">必拍照片</el-checkbox>
+          @change="operation.min_photos = operation.photo_required ? Math.max(operation.min_photos ?? 0, 1) : 0">提高工序照片要求</el-checkbox>
         <label v-if="operation.photo_required" class="inline-filter">最少照片
           <input v-model.number="operation.min_photos" type="number" min="1" max="50" :disabled="!editable" required>
         </label>
-        <el-checkbox v-model="operation.inspection_required" :disabled="!editable">要求质检</el-checkbox>
+        <span class="route-helper">每道工序至少保留 1 张照片。</span>
       </div>
     </section>
 
@@ -80,11 +75,11 @@ function reuseUpload(id: number) {
       <div class="route-section-title"><h3>工序用料</h3>
         <el-button v-if="editable" :icon="Plus" @click="emit('choose', 'material')">关联 BOM 零件</el-button>
       </div>
-      <p class="route-helper">安装量按单台设备分配。参考与质检位置只作指引。</p>
+      <p class="route-helper">安装量按单台设备分配。参考位置只作指引。</p>
       <p v-if="!operation.materials?.length" class="route-muted">暂无用料关联。</p>
       <div v-for="(material, index) in operation.materials" :key="material.bom_item_id" class="route-material">
         <div>
-          <strong>{{ nodeById.get(material.bom_item_id)?.name ?? 'BOM 节点' }}</strong>
+          <strong>{{ nodeById.get(material.bom_item_id)?.name || '未填写名称' }}</strong>
           <small>位置 {{ nodeById.get(material.bom_item_id)?.position_key }} · 单台需求
             {{ nodeById.get(material.bom_item_id)?.unit_quantity }} {{ nodeById.get(material.bom_item_id)?.unit }}</small>
         </div>
@@ -92,7 +87,7 @@ function reuseUpload(id: number) {
           <label>用途
             <select v-model="material.purpose" :disabled="!editable"
               @change="material.quantity = material.purpose === 'install' ? '' : null">
-              <option value="install">安装</option><option value="reference">参考</option><option value="inspect">质检</option>
+              <option value="install">安装</option><option value="reference">参考</option><option v-if="material.purpose === 'inspect'" value="inspect">历史检查参考</option>
             </select>
           </label>
           <label v-if="material.purpose === 'install'">安装分配量

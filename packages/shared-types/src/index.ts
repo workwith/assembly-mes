@@ -42,3 +42,11 @@ export type AssemblyScan = components['schemas']['ScanView']
 export type AssemblyPart = components['schemas']['PartView']
 export type AssemblyReceipt = components['schemas']['Receipt']
 export type AssemblyAllocationInput = components['schemas']['AllocationInput']
+
+export type WorkOrderRevisionPreview = components['schemas']['RouteRevisionPreview']
+
+export type ProductionOverview = components['schemas']['ProductionOverview']
+export type WorkOrderIssue = components['schemas']['IssueView']
+export type WorkOrderIssueCreate = components['schemas']['IssueCreate']
+export type WorkOrderIssueUpdate = components['schemas']['IssueUpdate']
+export type ProductionOrderOption = components['schemas']['OrderOption']

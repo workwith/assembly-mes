@@ -10,16 +10,17 @@ from sqlalchemy.exc import IntegrityError
 from app.modules.assembly.models import AssemblyAllocation
 from app.modules.audit.service import log_event
 from app.modules.bom.schemas import MediaView
-from app.modules.identity.models import User, UserRole
-from app.modules.identity.security import Db, fail, permissions, protect_write, require
+from app.modules.identity.models import User
+from app.modules.identity.security import Db, can_view_assembly, fail, is_assembler, protect_write, require
 
 from .models import (
     ExecutionMaterial, ExecutionTask, ProductionUnit, UnitConfigChange, UnitMaterialRequirement, WorkOrder,
 )
 from .schemas import (
-    AdminDeviceDetail, Assignment, ChangeView, ConfigProposal, ConfigReview, DeviceDetail, MyTask,
-    OrderAction, OrderCreate, OrderUpdate, OrderView, RequirementSnapshot, RequirementView, TaskView, UnitView,
+    AdminDeviceDetail, ChangeView, ConfigProposal, ConfigReview, DeviceDetail, MyTask,
+    OrderAction, OrderCreate, OrderUpdate, OrderView, RouteRevisionApply, RouteRevisionInput, RouteRevisionPreview, RequirementSnapshot, RequirementView, TaskView, UnitView,
 )
+from .route_revision import apply_revision, prepare_revision
 from .service import device_detail, generate_units, my_tasks, order_views, unit_requirements, unit_tasks, unit_views, validate_sources
 
 router = APIRouter(prefix="/production", tags=["生产工单"])
@@ -146,6 +147,16 @@ def close_order(order_id: int, body: OrderAction, actor: Manager, db: Db):
     return changed(db, order, actor, "production.order_closed", reason=body.reason)
 
 
+@router.post("/orders/{order_id}/route-revision/preview", response_model=RouteRevisionPreview, dependencies=WRITE)
+def preview_order_route_revision(order_id: int, body: RouteRevisionInput, _: Approver, db: Db):
+    return prepare_revision(db, get_order(db, order_id, edit=True), body.route_id)[-1]
+
+
+@router.post("/orders/{order_id}/route-revision/apply", response_model=RouteRevisionPreview, dependencies=WRITE)
+def apply_order_route_revision(order_id: int, body: RouteRevisionApply, actor: Approver, db: Db):
+    return apply_revision(db, get_order(db, order_id, edit=True), body, actor)
+
+
 @router.get("/orders/{order_id}/units", response_model=list[UnitView])
 def order_units(order_id: int, _: Manager, db: Db):
     order = get_order(db, order_id)
@@ -158,29 +169,6 @@ def order_units(order_id: int, _: Manager, db: Db):
 def admin_device(unit_id: int, _: Manager, db: Db):
     order, unit = get_unit(db, unit_id)
     return device_detail(db, order, unit, admin=True)
-
-
-@router.put("/units/{unit_id}/tasks/{task_id}/assignment", response_model=TaskView, dependencies=WRITE)
-def assign_task(unit_id: int, task_id: int, body: Assignment, actor: Manager, db: Db):
-    order, _ = get_unit(db, unit_id, edit=True)
-    task = db.get(ExecutionTask, task_id, with_for_update=True)
-    if task is None or task.unit_id != unit_id:
-        fail(404, "TASK_NOT_FOUND")
-    if order.status not in {"issued", "paused"} or task.status != "pending":
-        fail(409, "ORDER_INVALID_STATE")
-    if body.user_id is not None and not db.scalar(
-        select(User.id).join(UserRole, UserRole.user_id == User.id)
-        .where(User.active, User.id == body.user_id, UserRole.role_code == task.role_code)
-    ):
-        fail(422, "TASK_ASSIGNEE_INVALID")
-    if task.assigned_user_id != body.user_id:
-        log_event(db, actor.id, "production.task_assigned", "execution_task", task.id,
-                  unit_id=unit_id, before=task.assigned_user_id, after=body.user_id)
-        task.assigned_user_id = body.user_id
-        db.flush()
-    result = next(item for item in unit_tasks(db, unit_id) if item.id == task_id)
-    db.commit()
-    return result
 
 
 def requirement_for(db: Db, unit_id: int, requirement_id: int, *, edit: bool = False):
@@ -272,10 +260,8 @@ def mobile_unit(db: Db, actor: User, identifier: str):
         (ProductionUnit.qr_id == qr_id) | (ProductionUnit.serial_no == identifier) if qr_id
         else ProductionUnit.serial_no == identifier
     )
-    if "production.manage" not in permissions(db, actor):
-        query = query.where(select(ExecutionTask.id).where(
-            ExecutionTask.unit_id == ProductionUnit.id, ExecutionTask.assigned_user_id == actor.id,
-        ).exists())
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
     unit = db.scalar(query)
     if unit is None:
         fail(404, "UNIT_NOT_FOUND")
@@ -284,7 +270,9 @@ def mobile_unit(db: Db, actor: User, identifier: str):
 
 @router.get("/mobile/my-tasks", response_model=list[MyTask])
 def mobile_tasks(actor: Worker, db: Db, after: int = Query(0, ge=0)):
-    return my_tasks(db, actor.id, after)
+    if not can_view_assembly(db, actor):
+        fail(403, "FORBIDDEN")
+    return my_tasks(db, is_assembler(actor), after)
 
 
 @router.get("/mobile/devices/{identifier}", response_model=DeviceDetail)

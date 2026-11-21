@@ -24,6 +24,7 @@ class Part:
     name: str
     code: str | None
     specification: str | None
+    material_grade: str | None
     unit: str
     quantity: Decimal
     source_total: Decimal | None
@@ -70,16 +71,22 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
     rows = sorted(row for row in sheet.rows if row > mapping.header_row)
     if len(rows) > MAX_NODES:
         raise WorkbookError(f"BOM 工作表最多接受 {MAX_NODES} 行数据。")
-    issues = list(sheet.issues)
+    issues = [item.model_copy(update={"sheet": mapping.sheet}) for item in sheet.issues]
     columns = mapping.columns
     by_position: dict[str, Part] = {}
     stack: list[Part] = []
 
     def issue(severity, code: str, message: str, row: int | None = None, col: str | None = None):
         issues.append(Issue(severity=severity, code=code, message=message, row=row,
-                            cell=f"{col}{row}" if col and row else None))
+                            cell=f"{col}{row}" if col and row else None, sheet=mapping.sheet))
 
-    required_cols = {c for c in mapping.columns.model_dump().values() if c} | set(mapping.marker_columns)
+    mapped_cols = mapping.columns.model_dump(exclude={"material_grade"})
+    if columns.name == "S":
+        mapped_cols.pop("fallback_name")
+    used_columns = {c for c in mapped_cols.values() if c} | set(mapping.marker_columns)
+    required_cols = {c for key, c in mapped_cols.items() if c and (key, c) not in {("name", "S"), ("code", "R")}}
+    required_cols.update(mapping.marker_columns)
+    workbook_key = hashlib.sha256(content).hexdigest() if columns.code == "R" else None
     real_cols = {c for row in sheet.rows.values() for c in row}
     for column in sorted(required_cols - real_cols):
         issue("error", "MISSING_COLUMN", f"映射列 {column} 在该工作表中没有数据。")
@@ -91,10 +98,16 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
             cell = source.get(column)
             return cell.value.strip() if cell else ""
 
-        if not any(get(col) for col in required_cols):
+        if not any(get(col) for col in used_columns):
             continue
 
         starting_errors = len(issues)
+        name = get(columns.name)
+        if not name and columns.name != "S":
+            name = get(columns.fallback_name)
+        if (not name and columns.name != "S") or len(name) > 1000 or CONTROL.search(name):
+            issue("error", "INVALID_NAME", "物料名称缺失或格式无效。", row, columns.name)
+        code = get(columns.code)
         level = 0
         parent = None
         if mapping.hierarchy != "parent":
@@ -114,9 +127,6 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
                 continue
             parent = stack[-1].position if stack else None
 
-        name = get(columns.name) or get(columns.fallback_name)
-        if not name or len(name) > 1000 or CONTROL.search(name):
-            issue("error", "INVALID_NAME", "物料名称缺失或格式无效。", row, columns.name)
         position = get(columns.position) if columns.position else f"row:{row}"
         if not position or len(position) > 1000 or CONTROL.search(position):
             issue("error", "INVALID_POSITION", "缺少有效的安装位置键。", row, columns.position)
@@ -140,10 +150,15 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
                 source_total = positive(source_total_raw)
             except ValueError:
                 issue("warning", "INVALID_SOURCE_TOTAL", "原表总量无法作为有效数量核对。", row, columns.source_total)
-        code, specification = get(columns.code), get(columns.specification)
+        specification = get(columns.specification)
+        if workbook_key and not code:
+            identity = hashlib.sha256(json.dumps(("uncoded-position", workbook_key, mapping.sheet, position),
+                                         ensure_ascii=False).encode()).hexdigest()
+        else:
+            identity = material_identity(code, get(columns.material_key), name, specification, unit)
         part = Part(
-            row, position, material_identity(code, get(columns.material_key), name, specification, unit),
-            name, code or None, specification or None, unit, quantity, source_total,
+            row, position, identity,
+            name, code or None, specification or None, get(columns.material_grade) or None, unit, quantity, source_total,
             get(columns.instruction) or None,
             {col: f"={cell.formula}" if cell.formula else cell.value for col, cell in source.items()},
             get(columns.parent) or None, parent, level,

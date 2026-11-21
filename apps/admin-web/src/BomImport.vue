@@ -27,13 +27,13 @@ const error = ref('')
 const submitting = ref(false)
 const step = computed(() => submitting.value ? 3 : canImport.value ? 2 : 1)
 const columns = reactive({
-  name: '', fallback_name: '', code: '', material_key: '', specification: '',
+  name: 'S', fallback_name: '', code: 'R', material_grade: 'AF', material_key: '', specification: '',
   quantity: '', unit: '', position: '', level: '', parent: '', source_total: '', instruction: '',
 })
 
 const labels: Record<keyof typeof columns, string> = {
   name: '名称列', fallback_name: '备用名称列', code: '物料编码列',
-  material_key: '物料匹配键列', specification: '规格列', quantity: '本级数量列',
+  material_key: '物料匹配键列', specification: '规格列', material_grade: '材质列', quantity: '本级数量列',
   unit: '单位列', position: '安装位置键列', level: '数字层级列',
   parent: '父位置键列', source_total: '原表总量列', instruction: '安装说明列',
 }
@@ -41,7 +41,7 @@ const labels: Record<keyof typeof columns, string> = {
 
 const standardHeaders: Record<string, string> = {
   A: '序号', B: '0', C: '1', D: '2', E: '3', F: '4', G: '5',
-  H: '$文件名', K: '$总数量', M: '$包络尺寸', O: '名称', Q: '$三维截图', U: '$本级别数量',
+  H: '$文件名', K: '$总数量', M: '$包络尺寸', Q: '$三维截图', U: '$本级别数量',
 }
 
 function applyMapping(mapping: BomMapping) {
@@ -88,15 +88,14 @@ async function inspect(autoApply = true) {
       marker_columns: ['B', 'C', 'D', 'E', 'F', 'G'],
       default_unit: '件',
       columns: {
-        name: 'O', fallback_name: 'H', material_key: 'H', specification: 'M',
+        name: 'S', code: 'R', material_grade: 'AF', specification: 'M',
         quantity: 'U', position: 'A', source_total: 'K',
-        code: result.columns.P?.trim() === '物料编码' ? 'P' : undefined,
       },
     })
   } else if (recognized.value) {
     applyMapping({
       sheet: result.selected_sheet, header_row: headerRow.value, hierarchy: 'level',
-      base_level: 0, columns: { name: '', quantity: '' },
+      base_level: 0, columns: { name: 'S', code: 'R', material_grade: 'AF', quantity: '' },
     })
   }
   recognized.value = matches
@@ -171,9 +170,16 @@ function submit() {
       <label>版本号<el-input v-model="versionCode" required maxlength="200" :disabled="busy" placeholder="例如 V1" /></label>
     </div>
     <template v-if="preview">
-      <el-alert v-if="recognized" title="已识别标准 BOM 格式，已自动填写层级、数量、名称和单位。"
+      <el-alert v-if="recognized" title="已识别标准 BOM 格式。名称取 S 列，物料编码取 R 列，材质取 AF 列。"
         type="success" show-icon :closable="false" role="status" />
       <el-alert v-else title="请核对下方导入设置，或复用已有版本的映射。" type="info" show-icon :closable="false" />
+      <el-table v-if="recognized && preview.identity_sample.length" :data="preview.identity_sample" size="small"
+        aria-label="导入数据预览">
+        <el-table-column prop="row" label="行" width="60" />
+        <el-table-column label="零件名称（S）"><template #default="{ row }">{{ row.name || '未填写名称' }}</template></el-table-column>
+        <el-table-column label="物料编码（R）"><template #default="{ row }">{{ row.code || '—' }}</template></el-table-column>
+        <el-table-column label="材质（AF）"><template #default="{ row }">{{ row.material_grade || '—' }}</template></el-table-column>
+      </el-table>
       <el-button link :aria-expanded="advanced" :disabled="busy" @click="advanced = !advanced">
         {{ advanced ? '收起导入设置' : '查看导入设置' }}
       </el-button>
@@ -189,7 +195,7 @@ function submit() {
       </div>
       <div class="actions">
         <el-button :disabled="busy" @click="run(inspect)">读取表头</el-button>
-        <el-button v-if="previousMapping" :disabled="busy" @click="reuse">使用所选版本的映射</el-button>
+        <el-button v-if="previousMapping && !recognized" :disabled="busy" @click="reuse">使用所选版本的映射</el-button>
       </div>
       <details class="bom-column-reference">
         <summary>查看工作表列</summary>
@@ -208,8 +214,9 @@ function submit() {
         <label>默认单位<el-input v-model="defaultUnit" placeholder="例如 件" /></label>
         <label>允许单位<el-input v-model="allowedUnits" placeholder="可选，多个单位用逗号分隔" /></label>
         <template v-for="(label, key) in labels" :key="key">
-          <label v-if="(key !== 'level' || hierarchy === 'level') && (key !== 'parent' || hierarchy === 'parent')">{{ label }}
+          <label v-if="(!recognized || (key !== 'fallback_name' && key !== 'material_key')) && (key !== 'level' || hierarchy === 'level') && (key !== 'parent' || hierarchy === 'parent')">{{ label }}
             <el-input v-model="columns[key]" placeholder="列字母" maxlength="3"
+              :readonly="recognized && (key === 'name' || key === 'code' || key === 'material_grade')"
               :required="key === 'name' || key === 'quantity' || key === 'level' || key === 'parent' || (key === 'position' && hierarchy === 'parent')" />
           </label>
         </template>

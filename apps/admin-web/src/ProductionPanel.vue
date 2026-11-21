@@ -2,7 +2,7 @@
 import { ArrowLeft, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { bom, errorMessage, production, routing } from '@mes/api-client'
 import type {
-  BomProduct, BomVersion, ProductionDevice as Device, ProductionOrder, ProductionOrderCreate, ProductionUnit, RouteSummary,
+  BomProduct, BomVersion, ProductionDevice as Device, ProductionOrder, ProductionOrderCreate, ProductionUnit, WorkOrderRevisionPreview, RouteSummary,
 } from '@mes/shared-types'
 import { computed, onMounted, ref } from 'vue'
 import { displayTime } from './AuditEventLabels'
@@ -33,6 +33,18 @@ const unitQuery = ref('')
 const editor = ref<'create' | 'edit' | null>(null)
 const transition = ref<Action | null>(null)
 const reason = ref('')
+const routeRevisionOpen = ref(false)
+const revisionTarget = ref<number>()
+const revisionReason = ref('')
+const revisionPreview = ref<WorkOrderRevisionPreview>()
+const revisionTotals = computed(() => (revisionPreview.value?.devices ?? []).reduce((total, unit) => ({
+  updated: total.updated + unit.updated.length, added: total.added + unit.added.length,
+  retained: total.retained + unit.retained.length,
+}), { updated: 0, added: 0, retained: 0 }))
+const revisionCandidates = computed(() => routes.value.filter(item => current.value
+  && item.status === 'published' && item.id !== current.value.active_route_id
+  && item.product_model_id === current.value.product_model_id && item.bom_version_id === current.value.bom_version_id
+  && item.code === current.value.route_code))
 const form = ref<ProductionOrderCreate>({ code: '', name: '', note: '', planned_count: 1, product_model_id: 0, bom_version_id: 0, route_id: 0 })
 const editorOpen = computed({
   get: () => editor.value !== null,
@@ -164,6 +176,38 @@ function applyAction() {
     units.value = await production.units(result.id)
   })
 }
+function openRevision() {
+  revisionTarget.value = undefined
+  revisionReason.value = ''
+  revisionPreview.value = undefined
+  return run(async () => {
+    routes.value = await routing.list()
+    routeRevisionOpen.value = true
+  })
+}
+
+function previewRevision() {
+  const order = current.value
+  const target = revisionTarget.value
+  revisionPreview.value = undefined
+  if (!order || !target) return
+  return run(async () => { revisionPreview.value = await production.previewRouteRevision(order.id, target) })
+}
+
+function applyRevision() {
+  const order = current.value
+  const target = revisionTarget.value
+  if (!order || !target || !revisionPreview.value || !revisionReason.value.trim()) return
+  const token = revisionPreview.value.token
+  return run(async () => {
+    await production.applyRouteRevision(order.id, target, token, revisionReason.value.trim())
+    routeRevisionOpen.value = false
+    const [item, list] = await Promise.all([production.order(order.id), production.units(order.id)])
+    merge(item)
+    units.value = list
+    notice.value = '工艺修订已应用，工单保持暂停'
+  })
+}
 </script>
 
 <template>
@@ -178,6 +222,8 @@ function applyAction() {
           <el-button type="primary" :disabled="busy" @click="prepare('issue')">下达工单</el-button>
         </template>
         <el-button v-if="current.status === 'issued'" :disabled="busy" @click="prepare('pause')">暂停工单</el-button>
+        <el-button v-if="current.status === 'paused' && auth.profile?.permissions.includes('production.approve')"
+          :disabled="busy" @click="openRevision">应用工艺修订</el-button>
         <el-button v-if="current.status === 'paused'" type="primary" :disabled="busy" @click="prepare('resume')">恢复工单</el-button>
         <el-button v-if="current.status === 'issued' || current.status === 'paused'" :disabled="busy" @click="prepare('close')">关闭工单</el-button>
       </template>
@@ -186,7 +232,7 @@ function applyAction() {
         <el-button type="primary" :icon="Plus" :disabled="busy" @click="openEditor('create')">新建工单</el-button>
       </template>
     </PageHeading>
-    <el-alert v-if="error && !editor && !transition" :title="error" type="error" show-icon :closable="false" role="alert" />
+    <el-alert v-if="error && !editor && !transition && !routeRevisionOpen" :title="error" type="error" show-icon :closable="false" role="alert" />
     <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" role="status" />
 
     <DevicePanel v-if="device" :device="device" :can-approve="auth.profile?.permissions.includes('production.approve') ?? false" @updated="refreshDevice" />
@@ -194,6 +240,7 @@ function applyAction() {
       <section class="panel production-context" aria-label="工单信息">
         <div><h2>{{ current.code }} · {{ current.name }}</h2>
           <p>{{ current.product_name }} · BOM {{ current.bom_code }} · 工艺 {{ current.route_code }} {{ current.route_version }}</p>
+          <p v-if="current.active_route_id !== current.route_id">已应用修订 {{ current.active_route_version }}</p>
           <p v-if="current.note">{{ current.note }}</p><p v-if="current.close_reason">关闭原因 {{ current.close_reason }}</p>
         </div>
         <el-tag :type="orderColors[current.status]">{{ orderLabels[current.status] }}</el-tag>
@@ -264,6 +311,39 @@ function applyAction() {
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
         <div class="form-footer"><el-button :disabled="busy" @click="editorOpen = false">取消</el-button>
           <el-button native-type="submit" type="primary" :loading="busy" :disabled="!form.route_id">保存工单</el-button></div>
+      </form>
+    </el-dialog>
+
+    <el-dialog v-model="routeRevisionOpen" title="应用工艺修订" class="compact-dialog"
+      :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
+      <form class="edit-form" @submit.prevent="applyRevision">
+        <p>选择已发布修订，预览 {{ current?.code }} 各台设备的工序变动。</p>
+        <label>目标工艺版本<select v-model.number="revisionTarget" aria-label="目标工艺版本"
+            :disabled="busy" @change="revisionPreview = undefined; error = ''">
+          <option :value="undefined" disabled>选择已发布版本</option>
+          <option v-for="item in revisionCandidates" :key="item.id" :value="item.id">{{ item.version_code }} · {{ item.name }}</option>
+        </select></label>
+        <p v-if="!revisionCandidates.length">当前路线暂无其他已发布版本。</p>
+        <el-button :disabled="busy || !revisionTarget" @click="previewRevision">预览变动</el-button>
+        <template v-if="revisionPreview">
+          <p role="status">{{ revisionPreview.from_version }} → {{ revisionPreview.to_version }} ·
+            新增 {{ revisionTotals.added }} · 修改 {{ revisionTotals.updated }} · 保留 {{ revisionTotals.retained }}</p>
+          <div class="production-revision-details">
+            <details v-for="unit in revisionPreview.devices" :key="unit.serial_no">
+              <summary>{{ unit.serial_no }} · 新增 {{ unit.added.length }} · 修改 {{ unit.updated.length }} · 保留 {{ unit.retained.length }}</summary>
+              <ul>
+                <li v-for="op in unit.added" :key="'add:' + op.code">新增 {{ op.code }} · {{ op.name }}</li>
+                <li v-for="op in unit.updated" :key="'update:' + op.code">修改 {{ op.code }} · {{ op.prior_name }}<span v-if="op.name !== op.prior_name"> → {{ op.name }}</span></li>
+                <li v-for="op in unit.retained" :key="'keep:' + op.code">保留 {{ op.code }} · {{ op.name }}</li>
+              </ul>
+            </details>
+          </div>
+          <label>应用原因<el-input v-model="revisionReason" type="textarea" maxlength="2000" required /></label>
+        </template>
+        <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+        <div class="form-footer"><el-button :disabled="busy" @click="routeRevisionOpen = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="busy"
+            :disabled="!revisionPreview || !revisionReason.trim()">确认应用</el-button></div>
       </form>
     </el-dialog>
 

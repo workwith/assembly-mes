@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Search, User } from '@element-plus/icons-vue'
-import { api, assembly, errorMessage, production } from '@mes/api-client'
-import type { ProductionChange, ProductionDevice, ProductionRequirement, User as PersonnelUser } from '@mes/shared-types'
+import { Search } from '@element-plus/icons-vue'
+import { assembly, errorMessage, production } from '@mes/api-client'
+import type { ProductionChange, ProductionDevice, ProductionRequirement } from '@mes/shared-types'
 import { computed, ref, watch } from 'vue'
 import PanelState from './PanelState.vue'
 import {
@@ -15,9 +15,7 @@ const query = ref('')
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
-const mode = ref<'assign' | 'propose' | 'approve' | 'reject' | 'allocate' | null>(null)
-const people = ref<PersonnelUser[]>([])
-const userId = ref('')
+const mode = ref<'propose' | 'approve' | 'reject' | 'allocate' | null>(null)
 const allocationTask = ref('')
 const eligibleTasks = computed(() => props.device.tasks.filter(task => task.status === 'pending' || task.status === 'in_progress'))
 const quantity = ref('')
@@ -39,7 +37,6 @@ const modalOpen = computed({
   set: (open: boolean) => { if (!open) mode.value = null },
 })
 const title = computed(() => {
-  if (mode.value === 'assign') return '分配工序人员'
   if (mode.value === 'allocate') return '分配新增需求'
   if (mode.value === 'propose') return '申请设备配置变更'
   return mode.value === 'approve' ? '批准配置变更' : '驳回配置变更'
@@ -61,25 +58,6 @@ async function run(action: () => Promise<void>) {
   } finally {
     busy.value = false
   }
-}
-
-function openAssignment() {
-  if (!active.value) return
-  const role = active.value.role_code
-  userId.value = active.value.assigned_user_id == null ? '' : String(active.value.assigned_user_id)
-  mode.value = 'assign'
-  people.value = []
-  return run(async () => {
-    const result: PersonnelUser[] = []
-    let cursor = 0
-    while (true) {
-      const page = await api.users(cursor)
-      result.push(...page.filter(item => item.active && item.roles.some(code => code === role)))
-      if (page.length < 50) break
-      cursor = page.at(-1)!.id
-    }
-    people.value = result
-  })
 }
 
 function propose(item: ProductionRequirement) {
@@ -108,10 +86,7 @@ function review(item: ProductionChange, decision: 'approve' | 'reject') {
 
 function submit() {
   return run(async () => {
-    if (mode.value === 'assign' && active.value) {
-      await production.assign(props.device.id, active.value.id, userId.value ? Number(userId.value) : null)
-      notice.value = '工序分配已保存'
-    } else if (mode.value === 'propose' && requirement.value) {
+    if (mode.value === 'propose' && requirement.value) {
       await production.propose(props.device.id, { requirement_id: requirement.value.id, quantity: quantity.value, reason: note.value })
       notice.value = '变更已提交，等待审批'
     } else if (mode.value === 'allocate' && requirement.value && allocationTask.value) {
@@ -162,24 +137,23 @@ function submit() {
     </section>
     <section class="panel" aria-label="设备任务详情">
       <div class="panel-heading"><h2>工序快照</h2>
-        <el-button v-if="canEdit && active?.status === 'pending'" :icon="User" @click="openAssignment">分配人员</el-button>
       </div>
       <PanelState v-if="!active" title="请选择设备任务" />
       <div v-else class="production-body production-task-detail">
         <h3>{{ active.snapshot.name }}</h3>
         <dl class="key-values">
           <dt>工序 / 工位</dt><dd>{{ active.snapshot.code }} · {{ active.snapshot.workstation || '—' }}</dd>
-          <dt>执行角色</dt><dd>{{ { administrator: '管理员', assembler: '装配工', inspector: '质检员' }[active.role_code] ?? active.role_code }}</dd>
-          <dt>分配人员</dt><dd>{{ active.assigned_user_name ?? '未分配' }}</dd>
+          <template v-if="active.assigned_user_name">
+            <dt>原分配人员</dt><dd>{{ active.assigned_user_name }}</dd>
+          </template>
           <dt>前置工序</dt><dd>{{ active.predecessor_ids.map(id => taskById.get(id)?.snapshot.code).join('、') || '无' }}</dd>
           <dt>装配规则</dt><dd>{{ active.snapshot.quantity_confirmation ? '数量确认' : '数量免确认' }} ·
-            {{ active.snapshot.photo_required ? `至少 ${active.snapshot.min_photos} 张照片` : '无必拍' }} ·
-            {{ active.snapshot.inspection_required ? '要求质检' : '无工序质检' }}</dd>
+            {{ `至少 ${Math.max(1, active.snapshot.min_photos)} 张照片` }}</dd>
           <dt>装配指导</dt><dd class="bom-instruction">{{ active.snapshot.instruction || '—' }}</dd>
         </dl>
         <ul v-if="active.materials.length" class="issue-list">
           <li v-for="item in active.materials" :key="item.requirement_id">
-            {{ reqById.get(item.requirement_id)?.position_key }} · {{ reqById.get(item.requirement_id)?.snapshot.name }} ·
+            {{ reqById.get(item.requirement_id)?.position_key }} · {{ reqById.get(item.requirement_id)?.snapshot.name || '未填写名称' }} ·
             {{ purposeLabels[item.purpose] }} {{ item.quantity ?? '' }}{{ item.critical ? ' · 关键零件' : '' }}
           </li>
         </ul>
@@ -200,7 +174,7 @@ function submit() {
       aria-label="搜索设备物料" placeholder="搜索安装位置、料号或名称" clearable /></div>
     <el-table :data="filtered" row-key="id" class="data-table" max-height="410" empty-text="没有匹配的安装位置">
       <el-table-column prop="position_key" label="安装位置" min-width="115" />
-      <el-table-column label="零件" min-width="170"><template #default="{ row }">{{ row.snapshot.name }}</template></el-table-column>
+      <el-table-column label="零件" min-width="170"><template #default="{ row }">{{ row.snapshot.name || '未填写名称' }}</template></el-table-column>
       <el-table-column prop="base_quantity" label="原始需求" min-width="94" />
       <el-table-column prop="effective_quantity" label="生效需求" min-width="94" />
       <el-table-column prop="allocated_quantity" label="冻结分配" min-width="94" />
@@ -208,7 +182,7 @@ function submit() {
       <el-table-column label="图片" width="95"><template #default="{ row }">
         <el-image v-if="row.snapshot.media.some((item: { kind: string }) => item.kind === 'image')"
           class="production-table-picture" :src="row.snapshot.media.find((item: { kind: string }) => item.kind === 'image').url"
-          :alt="row.snapshot.name" fit="contain"
+          :alt="row.snapshot.name || '未填写名称'" fit="contain"
           :preview-src-list="row.snapshot.media.filter((item: { kind: string }) => item.kind === 'image').map((item: { url: string }) => item.url)"
           preview-teleported />
         <span v-else>—</span>
@@ -241,12 +215,7 @@ function submit() {
 
   <el-dialog v-model="modalOpen" :title="title" class="compact-dialog" :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
     <form class="edit-form" @submit.prevent="submit">
-      <label v-if="mode === 'assign'">执行人员
-        <select v-model="userId" aria-label="执行人员" :disabled="busy">
-          <option value="">未分配</option><option v-for="person in people" :key="person.id" :value="String(person.id)">{{ person.display_name }} · {{ person.username }}</option>
-        </select>
-      </label>
-      <template v-else-if="mode === 'propose'">
+      <template v-if="mode === 'propose'">
         <p>只变更 {{ device.serial_no }} 的位置 {{ requirement?.position_key }}。</p>
         <label>拟生效数量<el-input v-model="quantity" inputmode="decimal" required /></label>
         <label>变更原因<el-input v-model="note" type="textarea" maxlength="2000" required /></label>
@@ -268,7 +237,7 @@ function submit() {
       </template>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <div class="form-footer"><el-button :disabled="busy" @click="modalOpen = false">取消</el-button>
-        <el-button native-type="submit" type="primary" :loading="busy">{{ mode === 'assign' || mode === 'allocate' ? '保存分配' : mode === 'propose' ? '提交申请' : '确认审批' }}</el-button>
+        <el-button native-type="submit" type="primary" :loading="busy">{{ mode === 'allocate' ? '保存分配' : mode === 'propose' ? '提交申请' : '确认审批' }}</el-button>
       </div>
     </form>
   </el-dialog>

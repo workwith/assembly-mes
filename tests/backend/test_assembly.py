@@ -35,7 +35,7 @@ def require(response, status):
     return response.json()
 
 
-def test_ten_units_execution_concurrency_photos_and_quality(admin, sources, monkeypatch):
+def test_ten_units_execution_concurrency_photos_and_direct_completion(admin, sources, monkeypatch):
     order = new_order(admin, sources[0], "M4-BATCH", 10)
     order = require(act(admin, order, "issue"), 200)
     units = require(admin.get(f"{ORDERS}/{order['id']}/units"), 200)
@@ -51,22 +51,22 @@ def test_ten_units_execution_concurrency_photos_and_quality(admin, sources, monk
     a_url, b_url, qa_url = [f"{ASSEMBLY}/devices/{unit_id}/tasks/{task_id}" for task_id in (a, b, qa)]
 
     people = {}
-    for username, role in (("fit-m4", "assembler"), ("qa-submit-m4", "inspector"), ("qa-review-m4", "inspector")):
+    for username, role in (("fit-m4", "assembler"), ("other-m4", "assembler")):
         person = require(admin.post("/api/v1/users", json={
             "username": username, "display_name": username, "password": "1", "roles": [role], "team_id": None,
         }), 201)
         people[username] = person["id"]
-    for task_id, username in ((a, "fit-m4"), (b, "fit-m4"), (qa, "qa-submit-m4")):
-        require(admin.put(f"{u}/tasks/{task_id}/assignment", json={"user_id": people[username]}), 200)
+    assert all(task["assigned_user_id"] is None for task in detail["tasks"])
 
-    with TestClient(app, headers=HEADER) as worker, TestClient(app, headers=HEADER) as reviewer, TestClient(app, headers=HEADER) as qa_worker:
+    with TestClient(app, headers=HEADER) as worker, TestClient(app, headers=HEADER) as colleague:
         login(worker, "fit-m4")
-        login(reviewer, "qa-review-m4")
-        login(qa_worker, "qa-submit-m4")
+        login(colleague, "other-m4")
         qr = require(worker.get(f"{ASSEMBLY}/devices/resolve", params={"identifier": first["qr_id"]}), 200)
         assert qr["device"]["serial_no"] == first["serial_no"]
         assert [row["dependency_ready"] for row in qr["tasks"]] == [True, False, False]
-        require(worker.get(f"{ASSEMBLY}/devices/resolve", params={"identifier": other["qr_id"]}), 404)
+        require(worker.get(f"{ASSEMBLY}/devices/resolve", params={"identifier": other["qr_id"]}), 200)
+        first_page = require(colleague.get(f"{ASSEMBLY}/my-tasks"), 200)
+        assert any(item["task"]["id"] == a and item["can_execute"] for item in first_page)
         require(send(admin, a_url, "install", requirement_id=target, quantity="1"), 403)
         assert require(send(worker, b_url, "install", requirement_id=target, quantity="1"), 409)["detail"]["code"] == "ASSEMBLY_DEPENDENCY"
         require(send(worker, a_url, "install", requirement_id=outsider_part, quantity="1"), 422)
@@ -96,15 +96,17 @@ def test_ten_units_execution_concurrency_photos_and_quality(admin, sources, monk
             with pytest.raises(storage.ClientError):
                 storage.fetch(object_key)
 
-        def race(keys, amount, pics=None):
+        def race(keys, amount, pics=None, *, share=False):
             barrier = Barrier(2)
 
-            def call(key):
-                with TestClient(app, headers=HEADER, cookies=dict(worker.cookies)) as client:
+            def call(entry):
+                index, key = entry
+                person = colleague if share and index == 1 else worker
+                with TestClient(app, headers=HEADER, cookies=dict(person.cookies)) as client:
                     barrier.wait(timeout=8)
                     return send(client, a_url, "install", key=key, requirement_id=target, quantity=amount, photos=pics)
             with ThreadPoolExecutor(max_workers=2) as pool:
-                return list(pool.map(call, keys))
+                return list(pool.map(call, enumerate(keys)))
 
         key = str(uuid4())
         results = race([key, key], "4", [make_photo("red")])
@@ -112,12 +114,13 @@ def test_ten_units_execution_concurrency_photos_and_quality(admin, sources, monk
         assert duplicate == saved == require(worker.get(f"{a_url}/commands/{key}"), 200)
         assert saved["actor_id"] == people["fit-m4"] and saved["execution_round"] == 1 and saved["position_key"] == "A/SEAL"
         assert require(send(worker, a_url, "install", key=key, requirement_id=target, quantity="5"), 409)["detail"]["code"] == "ASSEMBLY_KEY_CONFLICT"
-        assert sorted(item.status_code for item in race([str(uuid4()), str(uuid4())], "6")) == [200, 409]
+        assert sorted(item.status_code for item in race([str(uuid4()), str(uuid4())], "6", share=True)) == [200, 409]
         first_view = require(worker.get(a_url), 200)
         assert first_view["parts"][0]["task"] == {"required": "10", "installed": "10", "remaining": "0"}
         assert first_view["parts"][0]["order"]["installed"] == "10"
         assert worker.get(first_view["photos"][0]["url"]).headers["content-type"] == "image/png"
-        require(reviewer.get(first_view["photos"][0]["url"]), 404)
+        assert colleague.get(first_view["photos"][0]["url"]).headers["content-type"] == "image/png"
+        require(colleague.get(f"{a_url}/commands/{key}"), 404)
         assert require(send(worker, a_url, "finish"), 409)["detail"]["code"] == "ASSEMBLY_PHOTOS_REQUIRED"
 
         change = require(admin.post(f"{u}/changes", json={"requirement_id": target, "quantity": "25", "reason": "Variant"}), 201)
@@ -134,23 +137,77 @@ def test_ten_units_execution_concurrency_photos_and_quality(admin, sources, monk
         assert require(send(worker, a_url, "finish", photos=[make_photo("blue")]), 200)["result_status"] == "completed"
         assert require(worker.get(b_url), 200)["parts"][0]["task"]["required"] == "15"
         assert require(send(worker, b_url, "install", requirement_id=target, quantity="16"), 409)["detail"]["code"] == "ASSEMBLY_OVER_QUANTITY"
-        require(send(worker, b_url, "install", requirement_id=target, quantity="15"), 200)
-        require(send(worker, b_url, "finish"), 200)
-        finish = require(send(qa_worker, qa_url, "finish"), 200)
-        assert finish["result_status"] == "awaiting_inspection"
-        require(send(qa_worker, qa_url, "inspect", note="Self approval"), 403)
-        available = require(reviewer.get(f"{ASSEMBLY}/my-tasks"), 200)
-        assert [item["task"]["id"] for item in available if item["can_inspect"]] == [qa]
-        conclude = require(send(reviewer, qa_url, "inspect", note="Approved"), 200)
-        assert conclude["actor_id"] == people["qa-review-m4"] and conclude["result_status"] == "completed"
-        assert require(reviewer.get(f"{qa_url}/commands/{conclude['request_key']}"), 200) == conclude
+        handoff = require(send(colleague, b_url, "install", requirement_id=target, quantity="15"), 200)
+        assert handoff["actor_id"] == people["other-m4"]
+        assert require(send(worker, b_url, "finish"), 409)["detail"]["code"] == "ASSEMBLY_PHOTOS_REQUIRED"
+        require(send(worker, b_url, "finish", photos=[make_photo("green")]), 200)
+        assert require(worker.get(qa_url), 200)["dependency_ready"]
+        require(send(worker, qa_url, "inspect"), 422)
+        conclude = require(send(worker, qa_url, "finish", photos=[make_photo("white")]), 200)
+        assert conclude["actor_id"] == people["fit-m4"] and conclude["result_status"] == "completed"
+        assert require(worker.get(f"{qa_url}/commands/{conclude['request_key']}"), 200) == conclude
         updated = require(worker.get(b_url), 200)
         assert updated["device"]["assembly_status"] == "completed"
         assert updated["device"]["experiment_status"] == "not_run" and updated["device"]["release_status"] == "pending"
         assert updated["parts"][0]["unit"]["installed"] == "25"
         assert updated["parts"][0]["order"] == {"required": "241", "installed": "25", "remaining": "216"}
+        require(admin.put(f"/api/v1/users/{people['other-m4']}", json={
+            "display_name": "other-m4", "active": False, "roles": ["assembler"],
+        }), 200)
+        require(send(colleague, qa_url, "finish", photos=[make_photo("purple")]), 401)
         assert require(admin.get(f"{ROOT}/units/{other['id']}"), 200)["assembly_status"] == "not_started"
     with Session(engine()) as db:
         rows = list(db.scalars(select(AssemblyRecord).where(AssemblyRecord.unit_id == unit_id,
                                                            AssemblyRecord.kind == "install").order_by(AssemblyRecord.id)))
         assert [row.quantity for row in rows] == [4, 6, 15]
+        assert rows[0].actor_id == people["fit-m4"] and rows[-1].actor_id == people["other-m4"]
+
+
+def test_migration_preserves_evidence_and_converts_waiting_tasks(admin, sources):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    order = new_order(admin, sources[0], "LEGACY-WAITING", 2)
+    require(act(admin, order, "issue"), 200)
+    units = require(admin.get(f"{ORDERS}/{order['id']}/units"), 200)
+    config = Config("alembic.ini")
+    command.downgrade(config, "0005_assembly")
+    try:
+        with engine().begin() as connection:
+            actor_id = connection.scalar(text("""
+                INSERT INTO sys_user (username, display_name, password_hash, active, must_change_password)
+                VALUES ('legacy-inspector', 'Legacy', 'unused', true, false) RETURNING id
+            """))
+            connection.execute(text("INSERT INTO sys_user_role VALUES (:actor, 'inspector')"), {"actor": actor_id})
+            tasks = []
+            for unit in units:
+                task_id = connection.scalar(text("""
+                    UPDATE execution_task SET status = 'awaiting_inspection', assigned_user_id = :actor
+                    WHERE unit_id = :unit AND sequence = 10 RETURNING id
+                """), {"unit": unit["id"], "actor": actor_id})
+                tasks.append(task_id)
+                record_id = connection.scalar(text("""
+                    INSERT INTO assembly_record (unit_id, task_id, kind, request_key, fingerprint, actor_id,
+                        execution_round, result_status)
+                    VALUES (:unit, :task, 'finish', :key, 'legacy', :actor, 1, 'awaiting_inspection') RETURNING id
+                """), {"unit": unit["id"], "task": task_id, "key": uuid4(), "actor": actor_id})
+                if unit == units[0]:
+                    for i in range(2):
+                        connection.execute(text("""
+                            INSERT INTO assembly_photo (record_id, object_key, sha256, filename, content_type, size)
+                            VALUES (:id, :key, :hash, 'legacy.png', 'image/png', 1)
+                        """), {"id": record_id, "key": f"legacy/{i}", "hash": str(i) * 64})
+    finally:
+        command.upgrade(config, "head")
+    with engine().connect() as connection:
+        assert connection.execute(text("SELECT role_code FROM sys_user_role WHERE user_id = :actor"),
+                                  {"actor": actor_id}).scalars().all() == ["assembler"]
+        for task_id, expected in zip(tasks, ("completed", "in_progress")):
+            assert connection.scalar(text("SELECT status FROM execution_task WHERE id = :id"), {"id": task_id}) == expected
+            assert connection.scalar(text("""
+                SELECT result_status FROM assembly_record WHERE task_id = :id
+            """), {"id": task_id}) == "awaiting_inspection"
+            assert connection.scalar(text("""
+                SELECT count(*) FROM audit_log WHERE action='assembly.direct_completion_migrated' AND target_id=:id
+            """), {"id": task_id}) == 1

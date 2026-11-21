@@ -93,6 +93,14 @@ def permissions(db: Session, user: User) -> list[str]:
     ))
 
 
+def is_assembler(user: User) -> bool:
+    return any(role.code == "assembler" for role in user.roles)
+
+
+def can_view_assembly(db: Session, user: User) -> bool:
+    return is_assembler(user) or "production.manage" in permissions(db, user)
+
+
 def require(permission: str):
     def check(user: CurrentUser, db: Db) -> User:
         if user.must_change_password:

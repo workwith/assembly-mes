@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.modules.production.schemas import Input, PositiveId, Quantity, Reason, RequirementView, TaskState, TaskView, UnitView
 
-Action = Literal["install", "evidence", "finish", "inspect"]
+Action = Literal["install", "evidence", "finish"]
 
 
 class AllocationInput(Input):
@@ -43,7 +43,6 @@ class TaskListItem(BaseModel):
     task: TaskView
     device: UnitView
     can_execute: bool
-    can_inspect: bool
     dependency_ready: bool
     prerequisites: list[DependencyView]
 
@@ -70,13 +69,13 @@ class Receipt(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     request_key: UUID
-    kind: Action
+    kind: Literal["install", "evidence", "finish", "inspect"]
     task_id: int
     unit_id: int
     requirement_id: int | None
     position_key: str | None
     quantity: Decimal | None
-    result_status: TaskState
+    result_status: TaskState | Literal["awaiting_inspection"]
     actor_id: int
     execution_round: int
     created_at: datetime

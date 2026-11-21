@@ -276,3 +276,77 @@ def test_real_workbook_api_database_and_minio(admin):
             with pytest.raises(DBAPIError, match="immutable"):
                 session.execute(text(query), {"id": version["id"]})
             session.rollback()
+
+
+def test_standard_workbook_preserves_empty_s_and_r(admin):
+    mapping = SAMPLE_MAPPING.model_copy(update={
+        "columns": SAMPLE_MAPPING.columns.model_copy(update={
+            "name": "S", "code": "R", "material_grade": "AF",
+            "fallback_name": "O",
+        }),
+    })
+    content = find_sample().read_bytes()
+    _, version = upload(admin, "optional-standard-columns", mapping, content)
+    report = version["report"]
+    assert (report["error_count"], report["node_count"], report["images_mapped"]) == (0, 69, 69)
+    url = f"{API}/bom/versions/{version['id']}"
+    assert admin.post(f"{url}/publish").is_success
+    nodes = admin.get(f"{url}/nodes").json()
+    assert {node["source_row"] for node in nodes if not node["name"]} == {7, 14, 47, 55, 68}
+    uncoded = [node for node in nodes if node["code"] is None]
+    assert {node["source_row"] for node in uncoded} == {16, 59}
+    assert len({node["material_id"] for node in uncoded}) == 2
+    part = next(node for node in nodes if node["source_row"] == 3)
+    assert part["name"] == "维修件外筒母扣接头"
+    assert part["code"] == "-B-LZ-001-039_" and part["material_grade"] == "4145H"
+
+
+def test_material_on_valid_bom_and_frozen_snapshot(admin):
+    from app.modules.production.service import bom_requirements
+    content = workbook([
+        {"A": "Level", "O": "Alternative", "P": "Alternative code",
+         "R": "Code", "S": "Name", "U": "Qty", "AF": "Material"},
+        {"A": "0", "O": "Wrong name", "P": "Wrong ID", "R": "ROOT", "S": "Assembly", "U": "1"},
+        {"A": "1", "O": "Wrong name", "P": "Wrong ID", "R": "X-02", "S": "Flange", "U": "2", "AF": " 316L "},
+    ])
+    mapping = Mapping(sheet="Assembly", default_unit="pcs", columns={
+        "level": "A", "name": "S", "code": "R", "quantity": "U", "material_grade": "AF",
+    })
+    preview = admin.post(f"{API}/bom/workbooks/inspect", files={"file": ("sample.xlsx", content)})
+    assert preview.json()["identity_sample"] == [
+        {"row": 2, "name": "Assembly", "code": "ROOT", "material_grade": ""},
+        {"row": 3, "name": "Flange", "code": "X-02", "material_grade": "316L"},
+    ]
+    _, version = upload(admin, "new-material-test", mapping, content)
+    url = f"{API}/bom/versions/{version['id']}"
+    assert version["report"]["error_count"] == 0
+    assert admin.post(f"{url}/publish").is_success
+    root, flange = admin.get(f"{url}/nodes").json()
+    assert root["material_grade"] is None
+    detail = admin.get(f"{url}/nodes/{flange['id']}").json()
+    assert (detail["name"], detail["code"], detail["material_grade"]) == ("Flange", "X-02", "316L")
+    with Session(engine()) as db:
+        snapshots = {row["snapshot"]["name"]: row["snapshot"] for row in bom_requirements(db, version["id"])}
+    assert snapshots["Flange"]["material_grade"] == "316L"
+    assert snapshots["Assembly"]["material_grade"] is None
+
+    no_grade = workbook([{"A": "Level", "R": "Code", "S": "Name", "U": "Qty"},
+                         {"A": "0", "R": "ID", "S": "Part", "U": "1"}])
+    assert parse_import(no_grade, mapping).report.error_count == 0
+
+
+def test_standard_identity_columns_can_all_be_empty():
+    content = workbook([
+        {"A": "Level", "O": "Old name", "U": "Qty"},
+        {"A": "0", "O": "Do not copy", "U": "1"},
+        {"A": "1", "O": "Do not copy", "U": "2", "AF": "316L"},
+        {"A": "1", "O": "Do not copy", "U": "4", "AF": "316L"},
+    ])
+    mapping = Mapping(sheet="Assembly", default_unit="pcs", columns={
+        "level": "A", "name": "S", "code": "R", "quantity": "U", "fallback_name": "O", "material_grade": "AF",
+    })
+    result = parse_import(content, mapping)
+    assert result.report.error_count == 0 and result.report.node_count == 3
+    assert all(node.name == "" and node.code is None for node in result.nodes)
+    assert len({node.material_key for node in result.nodes}) == 3
+    assert result.nodes[1].material_grade == "316L"

@@ -279,7 +279,7 @@ function openVersions() {
               :expand-on-click-node="false" empty-text="暂无可预览的安装位置" @node-click="selectNode">
               <template #default="{ data }">
                 <span class="tree-row"><el-icon><component :is="data.children.length ? Files : Collection" /></el-icon>
-                  <span class="tree-label" :title="data.name">{{ data.name }}</span>
+                  <span class="tree-label" :title="data.name || '未填写名称'">{{ data.name || '未填写名称' }}</span>
                   <small>× {{ data.quantity }}</small>
                 </span>
               </template>
@@ -290,7 +290,7 @@ function openVersions() {
           <div class="panel-heading"><h2>零件详情</h2></div>
           <PanelState v-if="detailBusy || !detail" :loading="detailBusy" title="请选择一个安装位置" />
           <div v-else class="part-body">
-            <h3>{{ detail.name }}</h3>
+            <h3>{{ detail.name || '未填写名称' }}</h3>
             <p class="part-position">位置 {{ detail.position_key }} · 物料 ID {{ detail.material_id }}</p>
             <div class="quantity-grid">
               <div v-for="item in quantities" :key="item.label"><span>{{ item.label }}</span><strong>{{ item.value }} <small>{{ detail.unit }}</small></strong></div>
@@ -298,6 +298,7 @@ function openVersions() {
             <dl class="key-values">
               <dt>物料编码</dt><dd>{{ detail.code || '—' }}</dd>
               <dt>规格</dt><dd>{{ detail.specification || '—' }}</dd>
+              <dt>材质</dt><dd>{{ detail.material_grade || '—' }}</dd>
               <dt>单位</dt><dd>{{ detail.unit }}</dd>
               <dt>原表总量</dt><dd>{{ detail.source_total ?? '—' }}</dd>
               <dt>来源</dt><dd>{{ version.mapping.sheet }} 第 {{ detail.source_row }} 行</dd>
@@ -310,7 +311,7 @@ function openVersions() {
           <PanelState v-if="detailBusy || !currentImage" :loading="detailBusy" :title="detail ? '该零件暂无图片' : '选择零件后查看图片'" />
           <div v-else class="media-body">
             <button type="button" class="media-preview" aria-label="放大当前图片" @click="viewerOpen = true">
-              <el-image :src="currentImage.url" :alt="`${detail?.name} 图片 ${imageIndex + 1}`" fit="contain">
+              <el-image :src="currentImage.url" :alt="`${detail?.name || '未填写名称'} 图片 ${imageIndex + 1}`" fit="contain">
                 <template #error><span class="media-error"><el-icon><Picture /></el-icon>图片加载失败</span></template>
               </el-image>
               <span class="media-zoom" aria-hidden="true"><el-icon><ZoomIn /></el-icon></span>
@@ -364,6 +365,7 @@ function openVersions() {
         <ul v-if="issues.length" class="issue-list">
           <li v-for="(issue, index) in issues" :key="index">
             <div><el-tag :type="issue.severity === 'error' ? 'danger' : 'warning'">{{ issue.severity === 'error' ? '错误' : '警告' }}</el-tag>
+              <small v-if="issue.sheet">{{ issue.sheet }}</small>
               <strong>{{ issue.cell ?? (issue.row ? `第 ${issue.row} 行` : '工作簿') }}</strong></div>
             <p>{{ issue.message }}</p>
           </li>

@@ -16,7 +16,6 @@
     "@playwright/test": "1.65.1",
     "@types/node": "22.15.29",
     "openapi-typescript": "7.8.0",
-    "qrcode-generator": "1.4.4",
     "typescript": "5.8.3",
     "vue-tsc": "3.3.14"
   }

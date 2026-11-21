@@ -31,3 +31,8 @@
   .production-device-grid { grid-template-columns: minmax(0, 1fr); }
   .production-context { flex-wrap: wrap; }
 }
+
+.production-revision-details { max-height: 17rem; overflow: auto; }
+.production-revision-details details { padding: .5rem .65rem; border-bottom: 1px solid var(--el-border-color); }
+.production-revision-details summary { cursor: pointer; }
+.production-revision-details li { margin-block: .3rem; overflow-wrap: anywhere; }

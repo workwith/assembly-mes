@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.modules.audit.service import log_event
 from app.modules.bom import storage
 from app.modules.identity.models import User, UserRole
-from app.modules.identity.security import fail, permissions
+from app.modules.identity.security import fail
 from app.modules.production.models import ExecutionMaterial, ExecutionTask, ProductionUnit, UnitMaterialRequirement, WorkOrder
 from app.modules.production.service import unit_requirements, unit_tasks, unit_views
 
@@ -46,43 +46,16 @@ def task_for(db: Session, unit_id: int, task_id: int):
     return task
 
 
-def can_inspect(db: Session, actor: User, task: ExecutionTask, grants: list[str]) -> bool:
-    if "inspection.perform" not in grants or task.status != "awaiting_inspection":
-        return False
-    finisher = db.scalar(select(AssemblyRecord.actor_id).where(
-        AssemblyRecord.task_id == task.id, AssemblyRecord.kind == "finish",
-    ))
-    return finisher is not None and finisher != actor.id
-
-
-def can_view_unit(db: Session, actor: User, unit: ProductionUnit, grants: list[str]) -> bool:
-    if "production.manage" in grants:
-        return True
-    return bool(db.scalar(select(ExecutionTask.id).where(
-        ExecutionTask.unit_id == unit.id,
-        (ExecutionTask.assigned_user_id == actor.id)
-        | ((ExecutionTask.status == "awaiting_inspection") if "inspection.perform" in grants else False),
-    ).limit(1)))
-
-
-def task_items(db: Session, order: WorkOrder, unit: ProductionUnit, actor: User, grants: list[str]):
+def task_items(db: Session, order: WorkOrder, unit: ProductionUnit, can_execute: bool):
     device = unit_views(db, order, [unit])[0]
     tasks = unit_tasks(db, unit.id)
-    roles = set(db.scalars(select(UserRole.role_code).where(UserRole.user_id == actor.id)))
     tasks_by_id = {task.id: task for task in tasks}
     completed = {task.id for task in tasks if task.status == "completed"}
-    can_review = set()
-    if "inspection.perform" in grants:
-        can_review = set(db.scalars(select(AssemblyRecord.task_id).where(
-            AssemblyRecord.unit_id == unit.id, AssemblyRecord.kind == "finish", AssemblyRecord.actor_id != actor.id,
-        )))
     return device, [
         TaskListItem(task=task, device=device, dependency_ready=set(task.predecessor_ids) <= completed,
             prerequisites=[DependencyView(code=tasks_by_id[item].snapshot.code, name=tasks_by_id[item].snapshot.name,
                 status=tasks_by_id[item].status) for item in task.predecessor_ids],
-            can_execute=(order.status == "issued" and "assembly.execute" in grants and task.status in ACTIVE
-                         and task.assigned_user_id == actor.id and task.role_code in roles),
-            can_inspect=order.status == "issued" and task.status == "awaiting_inspection" and task.id in can_review)
+            can_execute=can_execute and order.status == "issued" and task.status in ACTIVE)
         for task in tasks
     ]
 
@@ -122,8 +95,8 @@ def photo_rows(db: Session, task_id: int):
                            .where(AssemblyRecord.task_id == task_id).order_by(AssemblyPhoto.id)))
 
 
-def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: int, actor: User, grants: list[str]):
-    _, items = task_items(db, order, unit, actor, grants)
+def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: int, can_execute: bool):
+    _, items = task_items(db, order, unit, can_execute)
     selected = next((item for item in items if item.task.id == task_id), None)
     if selected is None:
         fail(404, "TASK_NOT_FOUND")
@@ -200,8 +173,8 @@ def receipt_query(task_id: int, request_key: UUID):
 
 
 def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key, action, requirement_id,
-            quantity, note, photos):
-    digest = sha256(json.dumps([action, requirement_id, note, [photo[1] for photo in photos]]).encode()).hexdigest()
+            quantity, photos):
+    digest = sha256(json.dumps([action, requirement_id, None, [photo[1] for photo in photos]]).encode()).hexdigest()
     unit = db.get(ProductionUnit, unit_id)
     if unit is None:
         fail(404, "UNIT_NOT_FOUND")
@@ -213,16 +186,13 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
         if prior.actor_id != actor.id or prior.fingerprint != digest or prior.quantity != quantity:
             fail(409, "ASSEMBLY_KEY_CONFLICT")
         return Receipt.model_validate(prior)
-    grants = permissions(db, actor)
-    if action == "inspect":
-        if not can_inspect(db, actor, task, grants):
-            fail(403, "ASSEMBLY_INSPECTION_FORBIDDEN")
-    elif ("assembly.execute" not in grants or task.assigned_user_id != actor.id
-          or db.get(UserRole, (actor.id, task.role_code)) is None):
+    if not db.scalar(select(User.id).join(UserRole, UserRole.user_id == User.id).where(
+        User.id == actor.id, User.active, ~User.must_change_password, UserRole.role_code == "assembler",
+    )):
         fail(403, "ASSEMBLY_TASK_FORBIDDEN")
     if order.status != "issued":
         fail(409, "ASSEMBLY_ORDER_NOT_ACTIVE")
-    if action != "inspect" and task.status not in ACTIVE:
+    if task.status not in ACTIVE:
         fail(409, "ASSEMBLY_TASK_STATE")
     item = next(value for value in unit_tasks(db, unit.id) if value.id == task.id)
     if item.predecessor_ids and db.scalar(select(ExecutionTask.id).where(
@@ -254,17 +224,13 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
                 fail(409, "ASSEMBLY_UNALLOCATED")
             if any(value != installed.get((task_id, req), ZERO) for (task, req), value in amounts.items() if task == task_id):
                 fail(409, "ASSEMBLY_QUANTITY_INCOMPLETE")
-            if item.snapshot.photo_required and len(hashes) < item.snapshot.min_photos:
+            if len(hashes) < max(1, item.snapshot.min_photos):
                 fail(409, "ASSEMBLY_PHOTOS_REQUIRED")
-            outcome = "awaiting_inspection" if item.snapshot.inspection_required else "completed"
-        elif action == "inspect":
-            if frozen_gaps(unit_requirements(db, unit_id)):
-                fail(409, "ASSEMBLY_UNALLOCATED")
             outcome = "completed"
 
     record = AssemblyRecord(unit_id=unit_id, task_id=task_id, requirement_id=requirement_id,
         position_key=requirement.position_key if requirement else None, kind=action, request_key=request_key,
-        fingerprint=digest, quantity=quantity, actor_id=actor.id, execution_round=1, result_status=outcome, note=note)
+        fingerprint=digest, quantity=quantity, actor_id=actor.id, execution_round=1, result_status=outcome)
     uploaded = []
     try:
         db.add(record)

@@ -9,7 +9,7 @@ from app.modules.bom.schemas import MediaView
 from app.modules.routing.schemas import AssetView
 
 OrderState = Literal["draft", "issued", "paused", "closed"]
-TaskState = Literal["pending", "in_progress", "awaiting_inspection", "completed"]
+TaskState = Literal["pending", "in_progress", "completed"]
 AssemblyState = Literal["not_started", "in_progress", "completed"]
 ExperimentState = Literal["not_run", "in_progress", "passed", "failed"]
 ReleaseState = Literal["pending", "released", "blocked"]
@@ -43,10 +43,6 @@ class OrderUpdate(OrderFields):
 class OrderAction(Input):
     revision: PositiveId
     reason: Reason | None = None
-
-
-class Assignment(Input):
-    user_id: PositiveId | None
 
 
 class ConfigProposal(Input):
@@ -86,6 +82,8 @@ class OrderView(BaseModel):
     bom_code: str
     route_code: str
     route_version: str
+    active_route_id: int
+    active_route_version: str
     unit_count: int
     completed_units: int
     progress: Progress
@@ -145,6 +143,7 @@ class RequirementSnapshot(BaseModel):
     name: str
     code: str | None
     specification: str | None
+    material_grade: str | None = None
     unit: str
     level: int
     parent_bom_item_id: int | None
@@ -202,3 +201,32 @@ class MyTask(BaseModel):
     name: str
     workstation: str
     ready: bool
+
+
+class RouteRevisionInput(Input):
+    route_id: PositiveId
+
+
+class RouteRevisionApply(RouteRevisionInput):
+    reason: Reason
+    token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class RevisionOperationView(BaseModel):
+    code: str
+    name: str
+    prior_name: str | None = None
+
+
+class RevisionUnitView(BaseModel):
+    serial_no: str
+    added: list[RevisionOperationView]
+    updated: list[RevisionOperationView]
+    retained: list[RevisionOperationView]
+
+
+class RouteRevisionPreview(BaseModel):
+    token: str
+    from_version: str
+    to_version: str
+    devices: list[RevisionUnitView]

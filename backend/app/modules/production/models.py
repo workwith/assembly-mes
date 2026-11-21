@@ -1,9 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, String, Text,
+    BigInteger, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, String, Text,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -48,6 +48,24 @@ class WorkOrder(Base):
     close_reason: Mapped[str | None] = mapped_column(Text)
 
 
+class WorkOrderRouteRevision(Base):
+    __tablename__ = "work_order_route_revision"
+    __table_args__ = (
+        CheckConstraint("source_route_id <> target_route_id", name="ck_work_order_route_revision_distinct"),
+        Index("ix_work_order_route_revision_order", "order_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("work_order.id"))
+    source_route_id: Mapped[int] = mapped_column(ForeignKey("process_route.id"))
+    target_route_id: Mapped[int] = mapped_column(ForeignKey("process_route.id"))
+    actor_id: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    reason: Mapped[str] = mapped_column(Text)
+    preview: Mapped[dict] = mapped_column(JSONB)
+    transaction_id: Mapped[int] = mapped_column(BigInteger, server_default=text("txid_current()"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ProductionUnit(Base):
     __tablename__ = "production_unit"
     __table_args__ = (
@@ -77,7 +95,7 @@ class ExecutionTask(Base):
         UniqueConstraint("unit_id", "operation_key", name="uq_task_operation"),
         ForeignKeyConstraint(("route_id", "operation_key"), ("process_operation.route_id", "process_operation.key"),
                              name="fk_task_source_operation"),
-        CheckConstraint("status IN ('pending','in_progress','awaiting_inspection','completed') AND sequence > 0", name="ck_task_state"),
+        CheckConstraint("status IN ('pending','in_progress','completed') AND sequence > 0", name="ck_task_state"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -170,3 +188,22 @@ class UnitConfigChange(Base):
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("sys_user.id"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_note: Mapped[str | None] = mapped_column(Text)
+
+class WorkOrderIssue(Base):
+    __tablename__ = "work_order_issue"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','in_progress','resolved') AND revision > 0", name="ck_work_order_issue_state"),
+        Index("ix_work_order_issue_schedule", "status", "due_on", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("work_order.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    due_on: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16))
+    revision: Mapped[int]
+    created_by: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    updated_by: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

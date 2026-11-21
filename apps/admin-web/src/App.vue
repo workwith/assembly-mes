@@ -29,7 +29,7 @@ const links = [
   { id: 'routing', label: '工艺路线', icon: Operation, permission: 'routing.manage' },
   { id: 'production', label: '生产工单', icon: Document, permission: 'production.manage' },
   { id: 'personnel', label: '人员管理', icon: User },
-  { id: 'audit', label: '审计记录', icon: DocumentChecked },
+  { id: 'audit', label: '操作日期', icon: DocumentChecked, permission: 'audit.read' },
 ] as const
 type Page = typeof links[number]['id']
 
@@ -140,7 +140,7 @@ function submit() {
         <span class="brand-mark"><el-icon><Box /></el-icon></span><span>装配 MES<small>管理后台</small></span>
       </button>
       <nav aria-label="后台功能">
-        <button v-for="link in allowed" :key="link.id" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
+        <button v-for="link in allowed" :key="link.id" :class="{ 'secondary-nav': link.id === 'audit' }" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
           <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
         </button>
       </nav>
@@ -161,7 +161,7 @@ function submit() {
       <main class="workspace-content">
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
         <Workbench v-if="currentPage.id === 'workbench'" :name="auth.profile.display_name"
-          :can-bom="auth.profile.permissions.includes('bom.manage')" :can-audit="auth.profile.permissions.includes('audit.read')" @navigate="navigate" />
+          :can-bom="auth.profile.permissions.includes('bom.manage')" :can-produce="auth.profile.permissions.includes('production.manage')" @navigate="navigate" />
         <Personnel v-else-if="currentPage.id === 'personnel'" />
         <BomPanel v-else-if="currentPage.id === 'bom'" />
         <RoutingPanel v-else-if="currentPage.id === 'routing'" />

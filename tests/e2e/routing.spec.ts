@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
+import type { BomNode } from '@mes/shared-types'
 
 const sample = process.env.MES_BOM_WORKBOOK ?? 'fixtures/电池BOM 20260715210216.xlsx'
 const headers = { 'X-MES-Request': '1' }
@@ -46,21 +47,31 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
 
   async function add(name: string) {
     await page.getByRole('button', { name: '添加工序' }).click()
-    await page.getByLabel('工序名称').fill(name)
+    const dialog = page.getByRole('dialog', { name: '添加工序' })
+    await dialog.getByLabel('新工序名称').fill(name)
+    await dialog.getByRole('button', { name: '确认添加' }).click()
+    await expect(page.getByLabel('工序名称', { exact: true })).toHaveValue(name)
   }
   async function choosePart(dialog: string, action: string) {
     const picker = page.getByRole('dialog', { name: dialog })
     await picker.getByRole('textbox', { name: '搜索 BOM 安装位置' }).fill('外筒母扣接头')
     await picker.getByRole('tree').getByText(/外筒母扣接头/).first().click()
-    await picker.getByRole('button', { name: action }).click()
+    const image = picker.getByRole('img', { name: /外筒母扣接头.*三维截图 1/ })
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+    if (action === '关联该位置') {
+      await image.click()
+      await expect(page.locator('.el-image-viewer__wrapper')).toBeVisible()
+      await page.locator('.el-image-viewer__close').click()
+    }
+    await picker.getByRole('button', { name: action, exact: true }).click()
   }
   await add('安装接头')
   await page.getByLabel('工位').fill('装配工位 A')
   await page.getByLabel('装配指导').fill('按位置检查配合面，确认安装量后拍照。')
   await page.getByText('数量确认', { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: '数量确认' })).toBeChecked()
-  await page.getByText('必拍照片', { exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: '必拍照片' })).toBeChecked()
+  await page.getByText('提高工序照片要求', { exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: '提高工序照片要求' })).toBeChecked()
   await page.getByLabel('最少照片').fill('2')
   await page.getByRole('button', { name: '关联 BOM 零件' }).click()
   await choosePart('选择 BOM 安装位置', '关联该位置')
@@ -76,17 +87,31 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
   await expect(page.getByRole('link', { name: /assembly-note.txt/ })).toBeVisible()
 
   await add('并行准备工序')
-  await add('装配质检')
-  await page.getByRole('combobox', { name: '执行角色' }).selectOption('inspector')
-  await page.getByText('要求质检', { exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: '要求质检' })).toBeChecked()
+  const bomNodes: BomNode[] = await (await api.get(`/api/v1/bom/versions/${version.id}/nodes`)).json()
+  const root = bomNodes.find(node => node.parent_id === null)!
+  const hasChildren = new Set(bomNodes.map(node => node.parent_id))
+  const leafCount = bomNodes.filter(node => !hasChildren.has(node.id)).length
+  const prior = bomNodes.find(node => node.name === '外筒母扣接头')!
+  await page.getByRole('button', { name: '关联 BOM 零件' }).click()
+  const groupPicker = page.getByRole('dialog', { name: '选择 BOM 安装位置' })
+  await groupPicker.getByRole('checkbox', { name: `选择 ${root.position_key} · ${root.name}`, exact: true }).check()
+  await expect(groupPicker.getByText(`已选 ${leafCount} 个零件`)).toBeVisible()
+  await expect(groupPicker.getByRole('img', { name: /三维截图 1/ })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('routing-bom-group-picker.png'), animations: 'disabled' })
+  await groupPicker.getByRole('textbox', { name: '搜索 BOM 安装位置' }).fill(prior.name)
+  await groupPicker.getByRole('checkbox', { name: `选择 ${prior.position_key} · ${prior.name}`, exact: true }).uncheck()
+  await expect(groupPicker.getByText(`已选 ${leafCount - 1} 个零件`)).toBeVisible()
+  await groupPicker.getByRole('combobox', { name: '关联用途' }).selectOption('install')
+  await groupPicker.getByRole('button', { name: '关联所选零件' }).click()
+  await expect(page.getByRole('textbox', { name: '安装分配量' })).toHaveCount(leafCount - 1)
+  await add('装配收尾')
   await page.getByText('选择需要先完成的工序', { exact: true }).click()
   await page.getByRole('option', { name: /安装接头/ }).click()
   await page.getByRole('option', { name: /并行准备工序/ }).click()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '关联 BOM 零件' }).click()
   await choosePart('选择 BOM 安装位置', '关联该位置')
-  await page.getByRole('combobox', { name: '用途', exact: true }).selectOption('inspect')
+  await page.getByRole('combobox', { name: '用途', exact: true }).selectOption('reference')
   await page.getByRole('button', { name: '保存草稿' }).click()
   await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible()
 
@@ -99,14 +124,16 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
   await page.getByRole('button', { name: '发布工艺版本' }).click()
   await page.getByRole('dialog', { name: '确认发布工艺版本' }).getByRole('button', { name: '确认发布' }).click()
   await expect(page.getByText('工艺版本已发布', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('工序名称')).toBeDisabled()
+  await expect(page.getByLabel('工序名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '添加工序' })).toHaveCount(0)
-  await page.getByRole('button', { name: '复制版本' }).click()
-  await page.getByLabel('新版本号').fill('V2')
-  await page.getByRole('button', { name: '复制为草稿' }).click()
-  await expect(page.getByText('已复制为新草稿')).toBeVisible()
+  await page.getByRole('button', { name: '修订工艺' }).click()
+  await expect(page.getByText('修订草稿已打开')).toBeVisible()
   await expect(page.getByRole('region', { name: '当前工艺版本' })).toContainText('V2')
-  await expect(page.getByRole('region', { name: '工序列表' }).getByRole('button', { name: /装配质检.*2 项前置/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: '工序列表' }).getByRole('button', { name: /装配收尾.*2 项前置/ })).toBeVisible()
+  await page.getByLabel('工序名称', { exact: true }).fill('安装修订接头')
+  await add('记录扭矩标识')
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText('草稿已保存', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '返回列表', exact: true }).click()
   await page.getByRole('textbox', { name: '搜索工艺路线' }).fill(productName)
   await expect(page.getByRole('row', { name: /设备装配验收路线.*V1.*已发布/ })).toBeVisible()

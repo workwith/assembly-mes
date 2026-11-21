@@ -8,7 +8,7 @@ test.use({ actionTimeout: 15000 })
 
 test('工单下达十台设备并批准单台配置变更', async ({ page }, testInfo) => {
   test.skip(!existsSync(sample), '需要 M1 验收工作簿')
-  test.setTimeout(100000)
+  test.setTimeout(120000)
   const admin = process.env.MES_E2E_ADMIN
   const password = process.env.MES_E2E_ADMIN_PASSWORD
   if (!admin || !password) throw new Error('请设置验收管理员账号和密码。')
@@ -93,6 +93,7 @@ test('工单下达十台设备并批准单台配置变更', async ({ page }, tes
     await expect(page.getByRole('region', { name: '设备实例' })).toContainText(`${code}-${index}`)
   }
   await openUnit('001')
+  await expect(page.getByRole('button', { name: '分配人员', exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: '设备实例' })).toContainText('实验 未执行')
   await expect(page.getByRole('region', { name: '设备任务详情' })).toContainText('至少 2 张照片')
   await page.getByRole('list', { name: '设备工序列表' }).getByRole('button', { name: /装配检查/ }).click()
@@ -138,6 +139,32 @@ test('工单下达十台设备并批准单台配置变更', async ({ page }, tes
   expect(other.changes).toHaveLength(0)
 
   await page.getByRole('button', { name: '返回工单' }).click()
+  const revisionDraft = await req.post(`/api/v1/routing/routes/${route.id}/revise`, { headers })
+  expect(revisionDraft.ok()).toBeTruthy()
+  const revised = await revisionDraft.json()
+  revised.operations[1].name = '装配终检记录'
+  revised.operations.push({ key: randomUUID(), code: 'LABEL', name: '确认标识位置', sequence: 30,
+    depends_on: [revised.operations[1].key] })
+  const updated = await req.put(`/api/v1/routing/routes/${revised.id}`, { headers, data: {
+    revision: revised.revision, name: revised.name, operations: revised.operations,
+  } })
+  expect(updated.ok()).toBeTruthy()
+  expect((await req.post(`/api/v1/routing/routes/${revised.id}/publish`, { headers, data: {
+    revision: (await updated.json()).revision,
+  } })).ok()).toBeTruthy()
+  await page.getByRole('button', { name: '应用工艺修订' }).click()
+  const revisionDialog = page.getByRole('dialog', { name: '应用工艺修订' })
+  await revisionDialog.getByRole('combobox', { name: '目标工艺版本' }).selectOption(String(revised.id))
+  await revisionDialog.getByRole('button', { name: '预览变动' }).click()
+  await expect(revisionDialog.getByRole('status')).toContainText('新增 10 · 修改 10 · 保留 10')
+  await revisionDialog.locator('summary').first().click()
+  await expect(revisionDialog.locator("details[open]").getByText(/新增 LABEL · 确认标识位置/)).toBeVisible()
+  await revisionDialog.getByLabel('应用原因').fill('试装后增加标识检查步骤')
+  await page.screenshot({ path: testInfo.outputPath('production-route-revision.png'), fullPage: true, animations: 'disabled' })
+  await revisionDialog.getByRole('button', { name: '确认应用' }).click()
+  await expect(page.getByText('工艺修订已应用，工单保持暂停')).toBeVisible()
+  await expect(page.getByRole('region', { name: '工单信息' })).toContainText('已应用修订 V2')
+  await expect(unitTable.getByRole('button', { name: '查看任务' })).toHaveCount(10)
   await page.getByRole('button', { name: '恢复工单', exact: true }).click()
   await page.getByRole('dialog', { name: '恢复工单' }).getByRole('button', { name: '确认操作' }).click()
   await expect(page.getByRole('region', { name: '工单信息' })).toContainText('已下达')
@@ -147,4 +174,24 @@ test('工单下达十台设备并批准单台配置变更', async ({ page }, tes
   await close.getByRole('button', { name: '确认操作' }).click()
   await expect(page.getByRole('region', { name: '工单信息' })).toContainText('已关闭')
   await expect(unitTable.getByText('待放行', { exact: true })).toHaveCount(10)
+
+  await page.getByRole('navigation', { name: '后台功能' }).getByRole('button', { name: '工作台' }).click()
+  const schedule = page.getByRole('region', { name: '问题排期' })
+  await schedule.getByRole('button', { name: '登记问题' }).click()
+  const issue = page.getByRole('dialog', { name: '登记问题' })
+  await issue.getByLabel('问题标题').fill(`检查工位 ${code}`)
+  await issue.getByRole('combobox', { name: '关联工单' }).fill(code)
+  await page.getByRole('option', { name: new RegExp(code) }).click()
+  await issue.getByLabel('计划日期').fill('2020-01-01')
+  await issue.getByRole('button', { name: '保存问题' }).click()
+  const row = schedule.getByRole('row', { name: new RegExp(`检查工位 ${code}`) })
+  await expect(row).toContainText('逾期')
+  await row.getByRole('button', { name: '编辑' }).click()
+  const editIssue = page.getByRole('dialog', { name: '编辑问题' })
+  await editIssue.getByLabel('处理状态').selectOption('resolved')
+  await editIssue.getByRole('button', { name: '保存问题' }).click()
+  await expect(row).toContainText('已解决')
+  await expect(row).not.toContainText('逾期')
+  await page.screenshot({ path: testInfo.outputPath('workbench-progress-schedule.png'), fullPage: true })
+
 })

@@ -1,11 +1,10 @@
 import type { AssemblyReceipt } from '@mes/shared-types'
 
-export type Action = AssemblyReceipt['kind']
+export type Action = Exclude<AssemblyReceipt['kind'], 'inspect'>
 export type Draft = {
   key: string
   action: Action
   quantity: string
-  note: string
   photos: File[]
   requirement?: number
   attempted: boolean

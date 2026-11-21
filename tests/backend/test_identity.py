@@ -126,7 +126,9 @@ def test_personnel_password_lifecycle_and_audit(admin):
 
 
 def test_duplicate_and_tampered_personnel_inputs(admin):
-    body, _ = create_worker(admin, role="inspector")
+    body, _ = create_worker(admin)
+    assert [item["code"] for item in admin.get(f"{API}/roles").json()] == ["administrator", "assembler"]
+    assert admin.post(f"{API}/users", json={**body, "roles": ["inspector"]}).status_code == 422
     assert admin.post(f"{API}/users", json=body).status_code == 409
     invalid = admin.post(f"{API}/users", json={**body, "actor_id": 12345})
     assert invalid.status_code == 422

@@ -12,9 +12,11 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.models import AuditLog
 from app.modules.audit.service import log_event
 from app.modules.bom import storage
 from app.modules.bom.api import stream_attachment
+from app.modules.bom.models import ProductModel
 from app.modules.identity.models import User
 from app.modules.identity.security import Db, fail, permissions, protect_write, require
 
@@ -110,9 +112,7 @@ def update_route(route_id: int, body: RouteUpdate, actor: Manager, db: Db):
     return result
 
 
-@router.post("/{route_id}/copy", response_model=RouteView, status_code=201, dependencies=WRITE)
-def copy_route(route_id: int, body: RouteCopy, actor: Manager, db: Db):
-    origin = get_route(db, actor, route_id)
+def create_copy(db: Db, actor: User, origin: ProcessRoute, body: RouteCopy) -> RouteView:
     route = new_route(db, actor, RouteCreate(
         product_model_id=origin.product_model_id, bom_version_id=origin.bom_version_id,
         code=body.code or origin.code, version_code=body.version_code, name=body.name or origin.name,
@@ -138,6 +138,36 @@ def copy_route(route_id: int, body: RouteCopy, actor: Manager, db: Db):
     result = route_view(db, route)
     db.commit()
     return result
+
+
+@router.post("/{route_id}/copy", response_model=RouteView, status_code=201, dependencies=WRITE)
+def copy_route(route_id: int, body: RouteCopy, actor: Manager, db: Db):
+    return create_copy(db, actor, get_route(db, actor, route_id), body)
+
+
+@router.post("/{route_id}/revise", response_model=RouteView, dependencies=WRITE)
+def revise_route(route_id: int, actor: Manager, db: Db):
+    origin = get_route(db, actor, route_id)
+    if origin.status != "published":
+        fail(409, "ROUTE_REVISION_REQUIRES_PUBLISHED")
+    db.get(ProductModel, origin.product_model_id, with_for_update=True)
+    family = (
+        ProcessRoute.product_model_id == origin.product_model_id,
+        ProcessRoute.code == origin.code,
+    )
+    draft = db.scalar(select(ProcessRoute).join(AuditLog, AuditLog.target_id == ProcessRoute.id).where(
+        *family, ProcessRoute.status == "draft", AuditLog.target_type == "process_route",
+        AuditLog.action == "routing.copied", AuditLog.detail["source_route_id"].as_integer() == origin.id,
+    ).order_by(ProcessRoute.id.desc()).limit(1))
+    if draft is not None:
+        return route_view(db, draft)
+    taken = set(db.scalars(select(ProcessRoute.version_code).where(*family)))
+    numeric = [int(code[1:]) for code in taken
+               if code.startswith("V") and 0 < len(code[1:]) <= 12 and code[1:].isascii() and code[1:].isdigit()]
+    number = max(numeric, default=1) + 1
+    while f"V{number}" in taken:
+        number += 1
+    return create_copy(db, actor, origin, RouteCopy(version_code=f"V{number}"))
 
 
 @router.get("/{route_id}/validation", response_model=RouteValidation)

@@ -20,7 +20,7 @@ from .importer import parse_import
 from .models import Attachment, BomItem, BomItemMedia, BomVersion, ProductModel
 from .schemas import (
     Mapping, MediaView, ModelInput, NodeDetail, NodeView, ProductView, Text, VersionView,
-    WorkbookPreview,
+    WorkbookPreview, WorkbookPreviewRow,
 )
 from .service import EXCEL_TYPES, store_draft
 from .workbook import MAX_UPLOAD, WorkbookError, open_workbook
@@ -101,8 +101,16 @@ def inspect_workbook(
             grid = book.grid(book.xml(book.sheets[name]))
             headers = grid.get(header_row, {})
             all_columns = {column for cells in grid.values() for column in cells}
+            samples = []
+            for row, cells in sorted(grid.items()):
+                if row <= header_row or not any(cell.value.strip() for cell in cells.values()):
+                    continue
+                values = {key: cells[key].value.strip() if key in cells else "" for key in ("S", "R", "AF")}
+                samples.append(WorkbookPreviewRow(row=row, name=values["S"], code=values["R"], material_grade=values["AF"]))
+                if len(samples) == 5:
+                    break
             return WorkbookPreview(
-                sheets=list(book.sheets), selected_sheet=name,
+                sheets=list(book.sheets), selected_sheet=name, identity_sample=samples,
                 columns={col: headers[col].value if col in headers else ""
                          for col in sorted(all_columns, key=lambda col: (len(col), col))},
             )
@@ -216,7 +224,7 @@ def node_view(node: BomItem, count: int) -> NodeView:
     return NodeView(
         id=node.id, parent_id=node.parent_id, material_id=node.material_id,
         position_key=node.position_key, source_row=node.source_row, level=node.level,
-        code=node.code, name=node.name, specification=node.specification, unit=node.unit,
+        code=node.code, name=node.name, specification=node.specification, material_grade=node.material_grade, unit=node.unit,
         quantity=decimal_text(node.quantity), cumulative_quantity=decimal_text(node.cumulative_quantity),
         unit_quantity=decimal_text(node.unit_quantity),
         source_total=decimal_text(node.source_total) if node.source_total is not None else None,

@@ -1,6 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from hashlib import sha256
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import delete, func, select
@@ -172,7 +173,7 @@ def reset_password(user_id: int, body: ResetPassword, actor: PersonnelAdmin, db:
 
 @router.get("/roles", response_model=list[RoleView])
 def roles(_: PersonnelAdmin, db: Db):
-    return list(db.scalars(select(Role).order_by(Role.code)))
+    return list(db.scalars(select(Role).where(Role.code.in_(("administrator", "assembler"))).order_by(Role.code)))
 
 
 @router.get("/teams", response_model=list[TeamView])
@@ -199,8 +200,16 @@ def create_team(body: CreateTeam, actor: PersonnelAdmin, db: Db):
 @router.get("/audit-logs", response_model=list[AuditView])
 def audit_logs(
     _: AuditReader, db: Db, before: int | None = None, limit: int = Query(50, ge=1, le=100),
+    from_date: date | None = None, to_date: date | None = None,
 ):
     statement = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)
+    if from_date and to_date and from_date > to_date:
+        fail(422, "AUDIT_INVALID_DATES")
+    timezone = ZoneInfo("Asia/Shanghai")
+    if from_date:
+        statement = statement.where(AuditLog.created_at >= datetime.combine(from_date, time.min, timezone))
+    if to_date:
+        statement = statement.where(AuditLog.created_at <= datetime.combine(to_date, time.max, timezone))
     if before is not None:
         statement = statement.where(AuditLog.id < before)
     return list(db.scalars(statement))

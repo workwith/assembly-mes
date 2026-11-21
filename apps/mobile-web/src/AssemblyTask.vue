@@ -1,18 +1,30 @@
 <script setup lang="ts">
 import { ApiError, assembly, errorMessage } from '@mes/api-client'
-import type { AssemblyReceipt, AssemblyTask } from '@mes/shared-types'
+import type { AssemblyPart, AssemblyReceipt, AssemblyTask } from '@mes/shared-types'
 import { showImagePreview } from 'vant'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { accessDraft, compactPhoto, submissionKey, type Action, type Draft } from './assemblyDraft'
 
 const props = defineProps<{ user: number, unit: number, task: number }>()
-const emit = defineEmits<{ device: [identifier: string] }>()
+const emit = defineEmits<{ device: [identifier: string, completedTask?: number] }>()
 const key = `${props.user}:${props.unit}:${props.task}`
 const data = ref<AssemblyTask>()
 const requirement = ref<number>()
 const part = computed(() => data.value?.parts.find(item => item.requirement.id === requirement.value))
+const groups = computed(() => {
+  const entries = new Map<number | null, { label: string, parts: AssemblyPart[] }>()
+  for (const item of data.value?.parts ?? []) {
+    const parent = item.requirement.snapshot.parent_bom_item_id
+    const title = item.hierarchy.slice(0, -1).map(name => name || '未填写名称').join(' / ')
+    const group = entries.get(parent) ?? { label: title || '根级零件', parts: [] }
+    group.parts.push(item)
+    entries.set(parent, group)
+  }
+  return [...entries].map(([id, group]) => ({ id, ...group }))
+})
+const partName = (item: AssemblyPart) => item.requirement.snapshot.name || '未填写名称'
+const materialThumbnail = (item: AssemblyPart) => item.requirement.snapshot.media.find(media => media.kind === 'image')?.url
 const quantity = ref('1')
-const note = ref('')
 const photos = ref<File[]>([])
 const previews = ref<string[]>([])
 const error = ref('')
@@ -22,10 +34,10 @@ const progress = ref(0)
 const hydrated = ref(false)
 const started = ref<Draft>()
 const lookedUp = ref(false)
-const stateLabels = { pending: '未开始', in_progress: '进行中', awaiting_inspection: '待质检', completed: '已完成' }
+const stateLabels = { pending: '未开始', in_progress: '进行中', completed: '已完成' }
 let writes: Promise<unknown> = Promise.resolve()
 const snapshot = (action: Action, attempted: boolean, requestKey = submissionKey()): Draft => ({
-  key: requestKey, action, requirement: requirement.value, quantity: quantity.value, note: note.value,
+  key: requestKey, action, requirement: requirement.value, quantity: quantity.value,
   photos: [...photos.value], attempted,
 })
 
@@ -35,7 +47,7 @@ function save(value: Draft | null) {
   return next
 }
 
-watch([quantity, note, requirement, photos], () => {
+watch([quantity, requirement, photos], () => {
   previews.value.forEach(URL.revokeObjectURL)
   previews.value = photos.value.map(file => URL.createObjectURL(file))
   if (hydrated.value && !started.value && !io.value) {
@@ -53,7 +65,6 @@ onMounted(async () => {
     const draft = await accessDraft(key)
     if (draft) {
       quantity.value = draft.quantity
-      note.value = draft.note
       photos.value = draft.photos
       requirement.value = draft.requirement
       if (draft.attempted) started.value = draft
@@ -103,21 +114,15 @@ function preview(images: string[], startPosition = 0) {
 async function success(result: AssemblyReceipt) {
   notice.value = {
     install: `安装已保存，数量 ${result.quantity}`, evidence: '工序照片已保存',
-    finish: result.result_status === 'awaiting_inspection' ? '已提交质检' : '工序已完成',
-    inspect: '质检已通过',
+    finish: '工序已完成',
+    inspect: '历史装配记录已确认',
   }[result.kind]
   started.value = undefined
   lookedUp.value = false
   photos.value = []
   quantity.value = '1'
-  note.value = ''
   try { await save(null) } catch { error.value = '服务器已保存，但本机旧草稿尚未清除。' }
-  try { await load() } catch (cause) {
-    if (result.kind === 'inspect' && data.value && cause instanceof ApiError && cause.status === 404) {
-      data.value.task.status = 'completed'
-      data.value.can_inspect = false
-    } else { error.value = errorMessage(cause) }
-  }
+  try { await load() } catch (cause) { error.value = errorMessage(cause) }
 }
 
 async function checkCurrent() {
@@ -168,8 +173,7 @@ async function submit(action?: Action) {
       body.set('requirement_id', String(draft.requirement))
       body.set('quantity', draft.quantity)
     }
-    if (draft.action === 'inspect') body.set('note', draft.note)
-    else for (const photo of draft.photos) body.append('photos', photo)
+    for (const photo of draft.photos) body.append('photos', photo)
     const result = await assembly.submit(props.unit, props.task, body, percent => { progress.value = percent })
     await success(result)
   } catch (cause) {
@@ -222,23 +226,36 @@ async function submit(action?: Action) {
       <p v-if="data.unallocated.length" class="error">新增需求待管理员分配工序 · {{ data.unallocated.join('、') }}</p>
     </section>
 
-    <section v-if="!part" class="card">
+    <van-button v-if="data.task.status === 'completed'" block type="primary" class="next-task"
+      @click="emit('device', data.device.serial_no, data.task.id)">下一道工序</van-button>
+
+    <section v-if="!part" class="card" aria-label="工序用料">
       <h2>工序用料</h2>
       <p v-if="!data.parts.length" class="muted">此工序没有分配零件。</p>
-      <button v-for="item in data.parts" :key="item.requirement.id" type="button" class="task-tile"
-        :disabled="!!started || io" @click="selectPart(item.requirement.id)">
-        <span><strong>{{ item.requirement.snapshot.name }}</strong><small>{{ item.requirement.position_key }}</small></span>
-        <span>{{ item.task ? `剩余 ${item.task.remaining}` : item.purpose === 'inspect' ? '质检' : '参考' }}</span>
-      </button>
+      <div v-for="group in groups" :key="group.id ?? 'root'" class="part-group">
+        <h3>{{ group.label }}</h3>
+        <button v-for="item in group.parts" :key="item.requirement.id" type="button" class="task-tile material-tile"
+          :disabled="!!started || io" @click="selectPart(item.requirement.id)">
+          <img v-if="materialThumbnail(item)" :src="materialThumbnail(item)" alt="" loading="lazy" width="48" height="48">
+          <span class="material-tile-content">
+            <strong>{{ partName(item) }}</strong>
+            <small>位置 {{ item.requirement.position_key }}</small>
+            <small v-if="item.task" class="material-tile-quantities">需装 {{ item.task.required }} · 已装 {{ item.task.installed }} · 剩余 {{ item.task.remaining }} {{ item.requirement.snapshot.unit }}</small>
+            <small v-else>参考</small>
+          </span>
+        </button>
+      </div>
     </section>
 
     <section v-else class="card" aria-label="零件详情">
       <button type="button" class="text-control" :disabled="!!started || io" @click="selectPart()">‹ 工序用料</button>
-      <h2>{{ part.requirement.snapshot.name }}</h2>
+      <h2>{{ part.requirement.snapshot.name || '未填写名称' }}</h2>
       <dl class="part-meta">
+        <dt>物料编码</dt><dd>{{ part.requirement.snapshot.code || '—' }}</dd>
         <dt>规格</dt><dd>{{ part.requirement.snapshot.specification || '—' }}</dd>
+        <dt>材质</dt><dd>{{ part.requirement.snapshot.material_grade || '—' }}</dd>
         <dt>安装位置</dt><dd>{{ part.requirement.position_key }}{{ part.critical ? ' · 关键零件' : '' }}</dd>
-        <dt>BOM 层级</dt><dd>{{ part.hierarchy.join(' / ') }}</dd>
+        <dt>BOM 层级</dt><dd>{{ part.hierarchy.map(name => name || '未填写名称').join(' / ') }}</dd>
       </dl>
       <p v-if="part.requirement.snapshot.instruction" class="instruction">{{ part.requirement.snapshot.instruction }}</p>
       <div class="photo-strip">
@@ -269,7 +286,7 @@ async function submit(action?: Action) {
 
     <section v-if="(data.can_execute && data.dependency_ready) || data.photos.length" class="card assembly-evidence">
       <h2>装配照片</h2>
-      <p>已保存 {{ data.photos.length }} 张<span v-if="data.task.snapshot.photo_required">，完成工序前至少 {{ data.task.snapshot.min_photos }} 张</span></p>
+      <p>已保存 {{ data.photos.length }} 张，完成工序前至少 {{ Math.max(1, data.task.snapshot.min_photos) }} 张</p>
       <div class="photo-strip">
         <button v-for="(photo, index) in data.photos" :key="photo.id" type="button" :aria-label="`查看已保存照片 ${index + 1}`"
           @click="preview(data.photos.map(x => x.url), index)"><img :src="photo.url" alt=""></button>
@@ -289,15 +306,11 @@ async function submit(action?: Action) {
         block plain :disabled="!!started || io" @click="submit('evidence')">保存工序照片</van-button>
     </section>
 
-    <div v-if="data.can_execute && data.dependency_ready" class="station-actions">
+    <div v-if="data.can_execute && data.dependency_ready" class="station-actions assembly-actions">
       <van-button v-if="part?.task" block type="primary" :disabled="!!started || io || !Number(quantity) || Number(part.task.remaining) <= 0"
         @click="submit('install')">确认安装</van-button>
       <van-button block :type="part?.task ? 'default' : 'primary'" :disabled="!!started || io || !data.can_finish"
-        @click="submit('finish')">{{ data.task.snapshot.inspection_required ? '提交质检' : '完成工序' }}</van-button>
+        @click="submit('finish')">完成工序</van-button>
     </div>
-    <section v-if="data.can_inspect" class="card" aria-label="质检确认">
-      <label>质检意见<textarea v-model="note" maxlength="2000" :disabled="!!started || io"></textarea></label>
-      <van-button block type="primary" :disabled="!note.trim() || !!started || io || !!data.unallocated.length" @click="submit('inspect')">质检通过</van-button>
-    </section>
   </template>
 </template>

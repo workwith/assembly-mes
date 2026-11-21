@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import qrcode from 'qrcode-generator'
 
 const sample = process.env.MES_BOM_WORKBOOK ?? 'fixtures/电池BOM 20260715210216.xlsx'
 const headers = { 'X-MES-Request': '1' }
@@ -10,7 +9,7 @@ const assembly = '/api/v1/assembly'
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
 
-test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质检', async ({ page, browser, baseURL }, testInfo) => {
+test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱网回执和直接完工', async ({ page, browser, baseURL }, testInfo) => {
   test.skip(!existsSync(sample), '需要 M1 验收工作簿')
   test.setTimeout(120000)
   const suffix = randomBytes(4).toString('hex')
@@ -20,7 +19,6 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
   if (!admin || !password) throw new Error('请设置隔离验收管理员')
   const apiContext = await browser.newContext({ baseURL })
   const req = apiContext.request
-  const reviewContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   try {
     expect((await req.post('/api/v1/auth/login', { headers, data: { username: admin, password } })).ok()).toBeTruthy()
     const createModel = await req.post('/api/v1/bom/models', { headers, data: { code, name: '手机装配验收型号' } })
@@ -30,7 +28,7 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
       model_id: String(model.id), version_code: 'BASE',
       configuration: JSON.stringify({
         sheet: 'Sheet1', header_row: 1, hierarchy: 'markers', marker_columns: ['B', 'C', 'D', 'E', 'F', 'G'], default_unit: '件',
-        columns: { name: 'O', fallback_name: 'H', material_key: 'H', code: 'P', specification: 'M', quantity: 'U', position: 'A', source_total: 'K' },
+        columns: { name: 'O', fallback_name: 'H', material_key: 'H', code: 'P', specification: 'M', quantity: 'U', position: 'A', source_total: 'K', material_grade: 'AF' },
       }),
       file: { name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: readFileSync(sample) },
     } })
@@ -39,7 +37,8 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     expect((await req.post(`/api/v1/bom/versions/${bom.id}/publish`, { headers })).ok()).toBeTruthy()
     const nodes = await (await req.get(`/api/v1/bom/versions/${bom.id}/nodes`)).json()
     expect(nodes).toHaveLength(69)
-    const node = nodes.find((item: { unit_quantity: string, level: number }) => Number(item.unit_quantity) >= 2 && item.level > 0)
+    const node = nodes.find((item: { unit_quantity: string, level: number, material_grade: string | null }) =>
+      Number(item.unit_quantity) >= 2 && item.level > 0 && item.material_grade)
     expect(node).toBeDefined()
     const expected = Number(node.unit_quantity)
     const nodeMedia = await (await req.get(`/api/v1/bom/versions/${bom.id}/nodes/${node.id}/media`)).json()
@@ -81,19 +80,13 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     const unitUrl = `${production}/units/${units[0].id}`
     const details = await (await req.get(unitUrl)).json()
     const requirement = details.materials.find((item: { bom_item_id: number }) => item.bom_item_id === node.id)
-    const workers = []
-    for (const role of ['assembler', 'inspector']) {
-      const user = { username: `m4-${role}-${suffix}`, password: 'temporary', name: role === 'assembler' ? '现场装配员' : '现场质检员' }
-      const created = await req.post('/api/v1/users', { headers, data: {
-        username: user.username, display_name: user.name, password: user.password, roles: [role], team_id: null,
-      } })
-      expect(created.ok()).toBeTruthy()
-      workers.push({ ...user, id: (await created.json()).id })
-    }
-    const [worker, inspector] = workers
-    for (const task of details.tasks) {
-      expect((await req.put(`${unitUrl}/tasks/${task.id}/assignment`, { headers, data: { user_id: worker.id } })).ok()).toBeTruthy()
-    }
+    const account = { username: `m4-assembler-${suffix}`, password: 'temporary', name: '现场装配员' }
+    const created = await req.post('/api/v1/users', { headers, data: {
+      username: account.username, display_name: account.name, password: account.password, roles: ['assembler'], team_id: null,
+    } })
+    expect(created.ok()).toBeTruthy()
+    const worker = { ...account, id: (await created.json()).id }
+    expect(details.tasks.every((task: { assigned_user_id: number | null }) => task.assigned_user_id === null)).toBeTruthy()
     const proposed = await req.post(`${unitUrl}/changes`, { headers, data: {
       requirement_id: requirement.id, quantity: String(expected + 1), reason: '仅首台配置增加',
     } })
@@ -120,20 +113,26 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
       await expect(phone.getByText(user.name)).toBeVisible()
     }
     await login(page, worker)
-    await page.getByRole('button', { name: '扫码装配' }).click()
-    const qr = qrcode(0, 'M')
-    qr.addData(units[0].qr_id)
-    qr.make()
-    await page.getByLabel('拍摄二维码照片').setInputFiles({
-      name: 'equipment.gif', mimeType: 'image/gif', buffer: Buffer.from(qr.createDataURL(7).split(',')[1], 'base64'),
-    })
-    await expect(page.getByRole('heading', { name: `${code}-001` })).toBeVisible()
+    await expect(page.getByRole('button', { name: /扫码/ })).toHaveCount(0)
+    await page.getByRole('button', { name: '我的任务' }).click()
+    await page.getByRole('textbox', { name: '设备编号' }).fill(`${code}-001`)
+    await page.getByRole('button', { name: '查找', exact: true }).click()
+    const orderTasks = page.getByRole('region', { name: '工序列表' })
+    await expect(orderTasks.getByRole('button', { name: /预装零件/ })).toBeVisible()
+    await expect(orderTasks).not.toContainText(`${code}-002`)
+    await page.screenshot({ path: testInfo.outputPath('modern-mobile-tasks.png'), animations: 'disabled' })
     await page.getByRole('button', { name: /后续装配/ }).click()
     await expect(page.getByText('前置工序尚未全部完成')).toBeVisible()
     await expect(page.getByRole('list', { name: '前置工序' })).toContainText('FIRST · 预装零件 · 未开始')
     await page.getByRole('button', { name: `${code}-001` }).click()
     await page.getByRole('button', { name: /预装零件/ }).click()
+    const usage = page.getByRole('region', { name: '工序用料' })
+    await expect(usage.getByRole('heading', { level: 3 })).toBeVisible()
+    await expect(usage.getByRole('button', { name: /需装 1 · 已装 0 · 剩余 1/ })).toBeVisible()
+    await expect(usage.locator('button img')).toHaveAttribute('src', /^\/api\/v1\/bom/)
+    await page.screenshot({ path: testInfo.outputPath('mobile-operation-materials.png'), animations: 'disabled' })
     await page.getByRole('button', { name: new RegExp(node.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
+    await expect(page.getByRole('region', { name: '零件详情' }).getByText(node.material_grade, { exact: true })).toBeVisible()
     await expect(page.getByRole('row', { name: /整张工单/ })).toContainText(String(expected * 10 + 1))
     await page.getByRole('button', { name: '查看三维截图 1' }).click()
     await expect(page.locator('.van-image-preview')).toBeVisible()
@@ -145,7 +144,7 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     await page.getByRole('button', { name: '确认安装' }).click()
     expect((await response).ok()).toBeTruthy()
     await expect(page.getByText('安装已保存，数量 1')).toBeVisible()
-    await page.getByRole('button', { name: '提交质检' }).click()
+    await page.getByRole('button', { name: '完成工序' }).click()
     await expect(page.getByRole('alert')).toContainText('照片数量不足')
 
     const photo = await page.evaluate(() => {
@@ -164,7 +163,7 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: testInfo.outputPath('mobile-part-assembly.png'), fullPage: true, animations: 'disabled' })
     await page.route(requestPath, route => route.abort(), { times: 1 })
-    await page.getByRole('button', { name: '提交质检' }).click()
+    await page.getByRole('button', { name: '完成工序' }).click()
     await expect(page.getByRole('button', { name: '使用原编号重试' })).toBeVisible()
     const localKey = await page.getByRole('region', { name: '提交状态' }).locator('code').innerText()
     await page.reload()
@@ -182,26 +181,13 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
       await route.abort()
     }, { times: 1 })
     await page.getByRole('button', { name: '使用原编号重试' }).click()
-    await expect(page.getByText('已提交质检', { exact: true })).toBeVisible()
+    await expect(page.getByText('工序已完成', { exact: true })).toBeVisible()
     expect(submitted).toBe(localKey)
-    await expect(page.getByText('待质检', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: '返回工作台' }).click()
-    await page.getByRole('button', { name: '继续上次任务' }).click()
-    await expect(page.getByText('待质检', { exact: true })).toBeVisible()
-
-    const reviewer = await reviewContext.newPage()
-    await login(reviewer, inspector)
-    await reviewer.getByRole('button', { name: '我的任务' }).click()
-    await reviewer.getByRole('button', { name: new RegExp(`预装零件.*${code}`) }).click()
-    await reviewer.getByLabel('质检意见').fill('现场照片及装配位置核对通过')
-    await reviewer.getByRole('button', { name: '质检通过' }).click()
-    await expect(reviewer.getByText('质检已通过')).toBeVisible()
-
-    await page.getByRole('button', { name: `${code}-001` }).click()
-    await page.getByRole('button', { name: /后续装配/ }).click()
+    await page.getByRole('button', { name: '下一道工序' }).click()
+    await expect(page.getByRole('heading', { name: '后续装配' })).toBeVisible()
     await page.getByRole('button', { name: /剩余/ }).click()
-    const forbidden = await page.request.get(`${assembly}/devices/resolve?identifier=${units[1].qr_id}`)
-    expect(forbidden.status()).toBe(404)
+    const secondDevice = await page.request.get(`${assembly}/devices/resolve?identifier=${units[1].qr_id}`)
+    expect(secondDevice.status()).toBe(200)
     await page.getByLabel('本次安装数量').fill(String(expected - 1))
     await page.getByRole('button', { name: '确认安装' }).click()
     await expect(page.getByText(`安装已保存，数量 ${expected - 1}`)).toBeVisible()
@@ -213,6 +199,10 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     expect((await result.find(x => x.status() === 409)!.json()).detail.code).toBe('ASSEMBLY_OVER_QUANTITY')
     await page.getByRole('button', { name: '返回工作台' }).click()
     await page.getByRole('button', { name: '继续上次任务' }).click()
+    await page.getByLabel('拍照或选择照片').setInputFiles({
+      name: 'finished.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+    })
+    await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toBeVisible()
     await expect(page.getByRole('button', { name: '完成工序' })).toBeEnabled()
     await page.getByRole('button', { name: '完成工序' }).click()
     await expect(page.getByText('工序已完成', { exact: true })).toBeVisible()
@@ -223,7 +213,6 @@ test('手机扫码真实 BOM 工单，分次安装、照片、弱网回执和质
     expect(stageUnit.experiment_status).toBe('not_run')
     expect((await (await req.get(`${production}/units/${units[1].id}`)).json()).assembly_status).toBe('not_started')
   } finally {
-    await reviewContext.close()
     await apiContext.close()
   }
 })

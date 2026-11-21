@@ -418,6 +418,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routing/routes/{route_id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise Route */
+        post: operations["revise_route_api_v1_routing_routes__route_id__revise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routing/routes/{route_id}/validation": {
         parameters: {
             query?: never;
@@ -590,6 +607,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/production/orders/{order_id}/route-revision/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Order Route Revision */
+        post: operations["preview_order_route_revision_api_v1_production_orders__order_id__route_revision_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production/orders/{order_id}/route-revision/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Order Route Revision */
+        post: operations["apply_order_route_revision_api_v1_production_orders__order_id__route_revision_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/production/orders/{order_id}/units": {
         parameters: {
             query?: never;
@@ -617,23 +668,6 @@ export interface paths {
         /** Admin Device */
         get: operations["admin_device_api_v1_production_units__unit_id__get"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/production/units/{unit_id}/tasks/{task_id}/assignment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Assign Task */
-        put: operations["assign_task_api_v1_production_units__unit_id__tasks__task_id__assignment_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -753,6 +787,75 @@ export interface paths {
         /** Mobile Material Media */
         get: operations["mobile_material_media_api_v1_production_mobile_devices__identifier__materials__requirement_id__media_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_production_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production/issues/order-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue Orders */
+        get: operations["issue_orders_api_v1_production_issues_order_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Issues */
+        get: operations["list_issues_api_v1_production_issues_get"];
+        put?: never;
+        /** Create Issue */
+        post: operations["create_issue_api_v1_production_issues_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production/issues/{issue_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Issue */
+        put: operations["update_issue_api_v1_production_issues__issue_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -962,8 +1065,6 @@ export interface components {
             device: components["schemas"]["UnitView"];
             /** Can Execute */
             can_execute: boolean;
-            /** Can Inspect */
-            can_inspect: boolean;
             /** Dependency Ready */
             dependency_ready: boolean;
             /** Prerequisites */
@@ -999,11 +1100,6 @@ export interface components {
             /** Url */
             url: string;
         };
-        /** Assignment */
-        Assignment: {
-            /** User Id */
-            user_id: number | null;
-        };
         /** AuditView */
         AuditView: {
             /** Id */
@@ -1037,13 +1133,11 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "install" | "evidence" | "finish" | "inspect";
+            action: "install" | "evidence" | "finish";
             /** Requirement Id */
             requirement_id?: number | null;
             /** Quantity */
             quantity?: number | string | null;
-            /** Note */
-            note?: string | null;
             /** Photos */
             photos?: string[] | null;
         };
@@ -1133,6 +1227,8 @@ export interface components {
             fallback_name?: string | null;
             /** Specification */
             specification?: string | null;
+            /** Material Grade */
+            material_grade?: string | null;
             /** Position */
             position?: string | null;
             /** Level */
@@ -1182,7 +1278,7 @@ export interface components {
             /** Team Id */
             team_id?: number | null;
             /** Roles */
-            roles: ("administrator" | "assembler" | "inspector")[];
+            roles: ("administrator" | "assembler")[];
             /** Username */
             username: string;
         };
@@ -1196,7 +1292,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "in_progress" | "awaiting_inspection" | "completed";
+            status: "pending" | "in_progress" | "completed";
         };
         /** DeviceDetail */
         DeviceDetail: {
@@ -1288,6 +1384,78 @@ export interface components {
             row?: number | null;
             /** Cell */
             cell?: string | null;
+            /** Sheet */
+            sheet?: string | null;
+        };
+        /** IssueCreate */
+        IssueCreate: {
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Order Id */
+            order_id: number;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+        };
+        /** IssueUpdate */
+        IssueUpdate: {
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Order Id */
+            order_id: number;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "in_progress" | "resolved";
+        };
+        /** IssueView */
+        IssueView: {
+            /** Id */
+            id: number;
+            /** Order Id */
+            order_id: number;
+            /** Order Code */
+            order_code: string;
+            /** Order Name */
+            order_name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "in_progress" | "resolved";
+            /** Overdue */
+            overdue: boolean;
+            /** Revision */
+            revision: number;
         };
         /** Login */
         Login: {
@@ -1417,7 +1585,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "in_progress" | "awaiting_inspection" | "completed";
+            status: "pending" | "in_progress" | "completed";
             /** Code */
             code: string;
             /** Name */
@@ -1447,6 +1615,8 @@ export interface components {
             name: string;
             /** Specification */
             specification: string | null;
+            /** Material Grade */
+            material_grade: string | null;
             /** Unit */
             unit: string;
             /** Quantity */
@@ -1488,6 +1658,8 @@ export interface components {
             name: string;
             /** Specification */
             specification: string | null;
+            /** Material Grade */
+            material_grade: string | null;
             /** Unit */
             unit: string;
             /** Quantity */
@@ -1648,6 +1820,15 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** OrderOption */
+        OrderOption: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
         /** OrderUpdate */
         OrderUpdate: {
             /** Name */
@@ -1712,6 +1893,10 @@ export interface components {
             route_code: string;
             /** Route Version */
             route_version: string;
+            /** Active Route Id */
+            active_route_id: number;
+            /** Active Route Version */
+            active_route_version: string;
             /** Unit Count */
             unit_count: number;
             /** Completed Units */
@@ -1751,6 +1936,29 @@ export interface components {
             name: string;
             /** Id */
             id: number;
+        };
+        /** ProductionOverview */
+        ProductionOverview: {
+            /** Draft Orders */
+            draft_orders: number;
+            /** Issued Orders */
+            issued_orders: number;
+            /** Paused Orders */
+            paused_orders: number;
+            /** Closed Orders */
+            closed_orders: number;
+            /** Pending Units */
+            pending_units: number;
+            /** Active Units */
+            active_units: number;
+            /** Completed Units */
+            completed_units: number;
+            /** Pending Tasks */
+            pending_tasks: number;
+            /** Active Tasks */
+            active_tasks: number;
+            /** Completed Tasks */
+            completed_tasks: number;
         };
         /** Profile */
         Profile: {
@@ -1804,11 +2012,8 @@ export interface components {
             position_key: string | null;
             /** Quantity */
             quantity: string | null;
-            /**
-             * Result Status
-             * @enum {string}
-             */
-            result_status: "pending" | "in_progress" | "awaiting_inspection" | "completed";
+            /** Result Status */
+            result_status: ("pending" | "in_progress" | "completed") | "awaiting_inspection";
             /** Actor Id */
             actor_id: number;
             /** Execution Round */
@@ -1827,6 +2032,8 @@ export interface components {
             code: string | null;
             /** Specification */
             specification: string | null;
+            /** Material Grade */
+            material_grade?: string | null;
             /** Unit */
             unit: string;
             /** Level */
@@ -1871,6 +2078,26 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** RevisionOperationView */
+        RevisionOperationView: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Prior Name */
+            prior_name?: string | null;
+        };
+        /** RevisionUnitView */
+        RevisionUnitView: {
+            /** Serial No */
+            serial_no: string;
+            /** Added */
+            added: components["schemas"]["RevisionOperationView"][];
+            /** Updated */
+            updated: components["schemas"]["RevisionOperationView"][];
+            /** Retained */
+            retained: components["schemas"]["RevisionOperationView"][];
+        };
         /** RoleView */
         RoleView: {
             /** Code */
@@ -1913,6 +2140,31 @@ export interface components {
             message: string;
             /** Operation */
             operation?: string | null;
+        };
+        /** RouteRevisionApply */
+        RouteRevisionApply: {
+            /** Route Id */
+            route_id: number;
+            /** Reason */
+            reason: string;
+            /** Token */
+            token: string;
+        };
+        /** RouteRevisionInput */
+        RouteRevisionInput: {
+            /** Route Id */
+            route_id: number;
+        };
+        /** RouteRevisionPreview */
+        RouteRevisionPreview: {
+            /** Token */
+            token: string;
+            /** From Version */
+            from_version: string;
+            /** To Version */
+            to_version: string;
+            /** Devices */
+            devices: components["schemas"]["RevisionUnitView"][];
         };
         /** RouteSummary */
         RouteSummary: {
@@ -2013,8 +2265,6 @@ export interface components {
             device: components["schemas"]["UnitView"];
             /** Can Execute */
             can_execute: boolean;
-            /** Can Inspect */
-            can_inspect: boolean;
             /** Dependency Ready */
             dependency_ready: boolean;
             /** Prerequisites */
@@ -2067,7 +2317,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "in_progress" | "awaiting_inspection" | "completed";
+            status: "pending" | "in_progress" | "completed";
             /** Sequence */
             sequence: number;
             /** Role Code */
@@ -2149,7 +2399,7 @@ export interface components {
             /** Team Id */
             team_id?: number | null;
             /** Roles */
-            roles: ("administrator" | "assembler" | "inspector")[];
+            roles: ("administrator" | "assembler")[];
         };
         /** UserView */
         UserView: {
@@ -2216,6 +2466,19 @@ export interface components {
             columns: {
                 [key: string]: string;
             };
+            /** Identity Sample */
+            identity_sample: components["schemas"]["WorkbookPreviewRow"][];
+        };
+        /** WorkbookPreviewRow */
+        WorkbookPreviewRow: {
+            /** Row */
+            row: number;
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+            /** Material Grade */
+            material_grade: string;
         };
     };
     responses: never;
@@ -2569,6 +2832,8 @@ export interface operations {
             query?: {
                 before?: number | null;
                 limit?: number;
+                from_date?: string | null;
+                to_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -3181,6 +3446,40 @@ export interface operations {
             };
         };
     };
+    revise_route_api_v1_routing_routes__route_id__revise_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                route_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     validation_api_v1_routing_routes__route_id__validation_get: {
         parameters: {
             query?: never;
@@ -3607,6 +3906,82 @@ export interface operations {
             };
         };
     };
+    preview_order_route_revision_api_v1_production_orders__order_id__route_revision_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteRevisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteRevisionPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_order_route_revision_api_v1_production_orders__order_id__route_revision_apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteRevisionApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteRevisionPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     order_units_api_v1_production_orders__order_id__units_get: {
         parameters: {
             query?: never;
@@ -3656,45 +4031,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminDeviceDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    assign_task_api_v1_production_units__unit_id__tasks__task_id__assignment_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Set to 1 for same-origin API writes. */
-                "X-MES-Request"?: string | null;
-            };
-            path: {
-                unit_id: number;
-                task_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Assignment"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskView"];
                 };
             };
             /** @description Validation Error */
@@ -3941,6 +4277,163 @@ export interface operations {
             };
         };
     };
+    overview_api_v1_production_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOverview"];
+                };
+            };
+        };
+    };
+    issue_orders_api_v1_production_issues_order_options_get: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_issues_api_v1_production_issues_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                status?: ("pending" | "in_progress" | "resolved" | "overdue") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_issue_api_v1_production_issues_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_issue_api_v1_production_issues__issue_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                issue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resolve_device_api_v1_assembly_devices_resolve_get: {
         parameters: {
             query: {
@@ -3976,6 +4469,7 @@ export interface operations {
         parameters: {
             query?: {
                 after?: number;
+                serial?: string;
             };
             header?: never;
             path?: never;

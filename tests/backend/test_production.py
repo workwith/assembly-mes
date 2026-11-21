@@ -177,7 +177,7 @@ def test_failed_generation_rolls_back(admin, sources, monkeypatch):
     assert admin.get(f"{ORDERS}/{order['id']}").json()["status"] == "draft"
 
 
-def test_changes_and_mobile_are_unit_scoped(admin, sources):
+def test_changes_are_unit_scoped_and_mobile_tasks_are_shared(admin, sources):
     order = new_order(admin, sources[0], "SCOPED", 2)
     order = act(admin, order, "issue").json()
     units = admin.get(f"{ORDERS}/{order['id']}/units").json()
@@ -185,13 +185,11 @@ def test_changes_and_mobile_are_unit_scoped(admin, sources):
     target = next(item for item in left["materials"] if item["position_key"] == "A/SEAL")
     u = f"{ROOT}/units/{left['id']}"
     task = left["tasks"][0]
-    for username, role in (("prod-worker", "assembler"), ("prod-inspector", "inspector")):
-        user = admin.post("/api/v1/users", json={"username": username, "display_name": username, "password": "1", "roles": [role]})
-        assert user.is_success, user.text
-    users = {item["username"]: item["id"] for item in admin.get("/api/v1/users").json()}
-    assignment = f"{u}/tasks/{task['id']}/assignment"
-    assert admin.put(assignment, json={"user_id": users["prod-inspector"]}).status_code == 422
-    assert admin.put(assignment, json={"user_id": users["prod-worker"]}).status_code == 200
+    user = admin.post("/api/v1/users", json={
+        "username": "prod-worker", "display_name": "Worker", "password": "1", "roles": ["assembler"],
+    })
+    assert user.is_success, user.text
+    assert admin.put(f"{u}/tasks/{task['id']}/assignment", json={"user_id": user.json()["id"]}).status_code == 404
 
     bad = admin.post(f"{u}/changes", json={"requirement_id": target["id"], "quantity": "23", "reason": "Below allocated"})
     assert bad.json()["detail"]["code"] == "CONFIG_BELOW_ALLOCATION"
@@ -205,18 +203,20 @@ def test_changes_and_mobile_are_unit_scoped(admin, sources):
     with TestClient(app, headers=HEADER) as worker:
         login(worker, "prod-worker")
         mine = worker.get(f"{ROOT}/mobile/my-tasks").json()
-        assert len(mine) == 1 and mine[0]["task_id"] == task["id"] and not mine[0]["ready"]
+        own_order = [item for item in mine if item["order_code"] == order["code"]]
+        assert len(own_order) == 6 and all(not item["ready"] for item in own_order)
         device_url = f"{ROOT}/mobile/devices/{left['qr_id']}"
         assert worker.get(device_url).status_code == 200
         assert len(worker.get(f"{device_url}/tasks").json()) == 3
-        assert worker.get(f"{ROOT}/mobile/devices/{right['serial_no']}").status_code == 404
+        assert worker.get(f"{ROOT}/mobile/devices/{right['serial_no']}").status_code == 200
         assert worker.get(f"{device_url}/materials/{right['materials'][0]['id']}/media").status_code == 404
         snapshot = next(row for row in worker.get(f"{device_url}/materials").json() if row["id"] == target["id"])
         assert snapshot["base_quantity"] == "24" and snapshot["effective_quantity"] == "25"
         assert snapshot["snapshot"]["instruction"] == "Fit at A/SEAL"
         assert worker.post(f"{u}/changes", json={"requirement_id": target["id"], "quantity": "26", "reason": "Bypass"}).status_code == 403
         order = act(admin, order, "resume").json()
-        assert worker.get(f"{ROOT}/mobile/my-tasks").json()[0]["ready"]
+        assert next(row for row in worker.get(f"{ROOT}/mobile/my-tasks").json()
+                    if row["task_id"] == task["id"])["ready"]
     unchanged = admin.get(f"{ROOT}/units/{right['id']}").json()
     assert unchanged["materials"] == right["materials"] and unchanged["tasks"] == right["tasks"]
     with Session(engine()) as db:
