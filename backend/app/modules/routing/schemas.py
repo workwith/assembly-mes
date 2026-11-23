@@ -38,6 +38,7 @@ class MaterialLink(Input):
     purpose: Literal["install", "reference", "inspect"]
     quantity: Annotated[Decimal, Field(gt=0, max_digits=1600, decimal_places=384)] | None = None
     critical: bool = False
+    photo_required: bool = False
 
 
 class MediaLink(Input):

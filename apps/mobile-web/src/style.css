@@ -69,7 +69,10 @@ textarea { min-height: 5rem; }
 
 .mobile-topbar { gap: .65rem; margin-bottom: 1.2rem; }
 .mobile-topbar .mark { font-size: 1.05rem; }
-.mobile-topbar .operator { color: #304e76; background: #e7eefb; padding: .38rem .65rem; border-radius: 100px; }
+.mobile-topbar .mark, .mobile-brand { flex-shrink: 0; }
+.mobile-topbar .operator { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #304e76; background: #e7eefb; padding: .38rem .65rem; border-radius: 100px; }
+.mobile-topbar .mobile-logout { flex-shrink: 0; margin-inline-start: auto; min-height: 44px; padding-inline: .2rem; border: 0; background: transparent; color: var(--mobile-muted); }
+.mobile-topbar .operator + .mobile-logout { margin-inline-start: 0; }
 .mobile-login { box-shadow: 0 12px 35px #20457512; }
 .mobile-login h1 { margin: .15rem 0 1.35rem; }
 .mobile-home { margin-bottom: .85rem; }
@@ -104,5 +107,4 @@ textarea { min-height: 5rem; }
 .mobile-task-row .task-completed { color: #1d735b; }
 .mobile-task-row .task-state small { font-size: .72rem; }
 .mobile-empty { padding: .8rem 0; }
-.logout-control { margin-top: .85rem; background: transparent; color: var(--mobile-muted); border-color: var(--mobile-border); }
 .assembly-actions { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 2; padding: .55rem 0; background: #f1f5fb; }

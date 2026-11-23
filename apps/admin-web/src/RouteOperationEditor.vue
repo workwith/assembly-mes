@@ -75,7 +75,7 @@ function reuseUpload(id: number) {
       <div class="route-section-title"><h3>工序用料</h3>
         <el-button v-if="editable" :icon="Plus" @click="emit('choose', 'material')">关联 BOM 零件</el-button>
       </div>
-      <p class="route-helper">安装量按单台设备分配。参考位置只作指引。</p>
+      <p class="route-helper">安装量按单台设备分配。勾选必拍的位置，装齐后须留一张实拍照。</p>
       <p v-if="!operation.materials?.length" class="route-muted">暂无用料关联。</p>
       <div v-for="(material, index) in operation.materials" :key="material.bom_item_id" class="route-material">
         <div>
@@ -84,16 +84,12 @@ function reuseUpload(id: number) {
             {{ nodeById.get(material.bom_item_id)?.unit_quantity }} {{ nodeById.get(material.bom_item_id)?.unit }}</small>
         </div>
         <div class="route-material-controls">
-          <label>用途
-            <select v-model="material.purpose" :disabled="!editable"
-              @change="material.quantity = material.purpose === 'install' ? '' : null">
-              <option value="install">安装</option><option value="reference">参考</option><option v-if="material.purpose === 'inspect'" value="inspect">历史检查参考</option>
-            </select>
-          </label>
+          <el-tag v-if="material.purpose !== 'install'" type="info">历史参考</el-tag>
           <label v-if="material.purpose === 'install'">安装分配量
             <el-input v-model="material.quantity" inputmode="decimal" required :disabled="!editable" />
           </label>
           <el-checkbox v-model="material.critical" :disabled="!editable">关键零件</el-checkbox>
+          <el-checkbox v-if="material.purpose === 'install'" v-model="material.photo_required" :disabled="!editable">必须拍照</el-checkbox>
           <el-button v-if="editable" link type="danger" @click="operation.materials?.splice(index, 1)">移除关联</el-button>
         </div>
       </div>

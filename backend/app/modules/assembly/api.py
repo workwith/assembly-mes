@@ -73,7 +73,7 @@ def command(unit_id: int, task_id: int, actor: Worker, db: Db,
     if action == "install":
         if requirement_id is None or quantity is None:
             fail(422, "ASSEMBLY_COMMAND_INVALID")
-    elif requirement_id is not None or quantity is not None or (action == "evidence" and not photos):
+    elif quantity is not None or (action == "finish" and requirement_id is not None) or (action == "evidence" and not photos):
         fail(422, "ASSEMBLY_COMMAND_INVALID")
     return perform(db, unit_id, task_id, actor, request_key=request_key, action=action,
                    requirement_id=requirement_id, quantity=quantity, photos=read_photos(photos or []))

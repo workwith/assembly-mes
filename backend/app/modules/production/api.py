@@ -14,7 +14,7 @@ from app.modules.identity.models import User
 from app.modules.identity.security import Db, can_view_assembly, fail, is_assembler, protect_write, require
 
 from .models import (
-    ExecutionMaterial, ExecutionTask, ProductionUnit, UnitConfigChange, UnitMaterialRequirement, WorkOrder,
+    ExecutionMaterial, ExecutionTask, ProductionUnit, UnitConfigChange, UnitMaterialRequirement, WorkOrder, WorkOrderIssue,
 )
 from .schemas import (
     AdminDeviceDetail, ChangeView, ConfigProposal, ConfigReview, DeviceDetail, MyTask,
@@ -94,6 +94,19 @@ def update_order(order_id: int, body: OrderUpdate, actor: Manager, db: Db):
     for key, value in body.model_dump(exclude={"revision"}).items():
         setattr(order, key, value)
     return changed(db, order, actor, "production.order_updated")
+
+
+@router.delete("/orders/{order_id}", status_code=204, dependencies=WRITE)
+def delete_order(order_id: int, revision: Annotated[int, Query(gt=0)], actor: Manager, db: Db):
+    order = get_order(db, order_id, edit=True)
+    if order.status != "draft":
+        fail(409, "ORDER_DELETE_DRAFT_ONLY")
+    require_revision(order, revision)
+    if db.scalar(select(WorkOrderIssue.id).where(WorkOrderIssue.order_id == order_id).limit(1)) is not None:
+        fail(409, "ORDER_DELETE_HAS_ISSUES")
+    log_event(db, actor.id, "production.draft_deleted", "work_order", order.id, code=order.code, name=order.name)
+    db.delete(order)
+    db.commit()
 
 
 @router.post("/orders/{order_id}/issue", response_model=OrderView, dependencies=WRITE)

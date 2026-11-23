@@ -1,0 +1,37 @@
+:root {
+  --mes-blue: #2458cf;
+  --mes-blue-hover: #1d49b2;
+  --mes-blue-pressed: #183c92;
+  --mes-blue-soft: #edf3ff;
+  --mes-canvas: #f3f6fa;
+  --mes-surface: #fff;
+  --mes-subtle: #f8fafd;
+  --mes-text: #17263b;
+  --mes-muted: #53647b;
+  --mes-border: #dce4ee;
+  --mes-focus: #5080e9;
+  --mes-rail: #142238;
+  --mes-rail-muted: #a8b9d0;
+  --mes-positive: #087856;
+  --mes-positive-soft: #e9f7ef;
+  --mes-caution: #915c0d;
+  --mes-caution-soft: #fff5e3;
+  --mes-negative: #b43643;
+  --mes-negative-soft: #fff0f1;
+
+  --mes-space-1: 4px;
+  --mes-space-2: 8px;
+  --mes-space-3: 12px;
+  --mes-space-4: 16px;
+  --mes-space-5: 20px;
+  --mes-space-6: 24px;
+  --mes-space-8: 32px;
+  --mes-radius-control: 6px;
+  --mes-radius-panel: 10px;
+  --mes-radius-overlay: 15px;
+  --mes-target-touch: 48px;
+  --mes-shadow-panel: 0 1px 2px #17263b08;
+  --mes-shadow-overlay: 0 12px 36px #132b4b17;
+  --mes-font: "Inter", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --mes-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}

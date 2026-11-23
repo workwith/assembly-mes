@@ -45,6 +45,8 @@ const messages: Record<string, string> = {
   ORDER_BOM_INVALID: '请选择该型号下已发布的 BOM。',
   ORDER_ROUTE_INVALID: '请选择与该 BOM 匹配的已发布工艺版本。',
   ORDER_INVALID_STATE: '当前状态不允许该操作。',
+  ORDER_DELETE_DRAFT_ONLY: '只能删除未下达的草稿工单。',
+  ORDER_DELETE_HAS_ISSUES: '此工单有关联问题，请先将问题改关联到其他工单。',
   ORDER_STALE_REVISION: '工单已更新，请重新打开后操作。',
   ORDER_CLOSE_REASON_REQUIRED: '关闭时需说明原因。',
   ORDER_PENDING_CHANGES: '请先处理尚未审批的设备变更。',
@@ -66,8 +68,10 @@ const messages: Record<string, string> = {
   ASSEMBLY_UNALLOCATED: '设备新增需求尚未分配工序，请联系管理员。',
   ASSEMBLY_QUANTITY_INCOMPLETE: '请完成本工序的安装数量。',
   ASSEMBLY_PHOTOS_REQUIRED: '已保存的照片数量不足。',
+  ASSEMBLY_PART_PHOTOS_REQUIRED: '请补拍必拍零件的安装完成照片。',
+  ASSEMBLY_PART_NOT_INSTALLED: '请先确认安装，再单独保存此零件的照片。',
   ASSEMBLY_PHOTO_INVALID: '请选择有效的 JPEG、PNG 或 WebP 照片。',
-  ASSEMBLY_PHOTO_LIMIT: '每次最多 8 张，每张最大 4 MiB，每道工序最多 64 张。',
+  ASSEMBLY_PHOTO_LIMIT: '每次最多 8 张，每张最大 4 MiB。每个安装位置及工序整体各最多 64 张。',
   ASSEMBLY_PHOTO_DUPLICATE: '检测到重复照片，请重新拍摄。',
   ASSEMBLY_STORAGE_UNAVAILABLE: '照片存储暂不可用，请先核对提交结果。',
   ASSEMBLY_KEY_CONFLICT: '该提交编号已用于不同内容，请核对提交记录。',
@@ -160,6 +164,7 @@ export const routing = {
   create: (body: RouteCreate) => request<RouteView>(routePath, 'POST', body),
   get: (id: number) => request<RouteView>(`${routePath}/${id}`),
   update: (id: number, body: RouteUpdate) => request<RouteView>(`${routePath}/${id}`, 'PUT', body),
+  deleteDraft: (id: number, revision: number) => request<void>(`${routePath}/${id}?revision=${revision}`, 'DELETE'),
   revise: (id: number) => request<RouteView>(`${routePath}/${id}/revise`, 'POST'),
   copy: (id: number, body: RouteCopy) => request<RouteView>(`${routePath}/${id}/copy`, 'POST', body),
   validate: (id: number) => request<RouteValidation>(`${routePath}/${id}/validation`),
@@ -187,6 +192,7 @@ export const production = {
   order: (id: number) => request<ProductionOrder>(`${ordersPath}/${id}`),
   create: (body: ProductionOrderCreate) => request<ProductionOrder>(ordersPath, 'POST', body),
   update: (id: number, body: ProductionOrderUpdate) => request<ProductionOrder>(`${ordersPath}/${id}`, 'PUT', body),
+  deleteDraft: (id: number, revision: number) => request<void>(`${ordersPath}/${id}?revision=${revision}`, 'DELETE'),
   transition: (id: number, action: 'issue' | 'pause' | 'resume' | 'close', revision: number, reason?: string) =>
     request<ProductionOrder>(`${ordersPath}/${id}/${action}`, 'POST', { revision, reason }),
   previewRouteRevision: (id: number, route_id: number) =>
@@ -224,7 +230,7 @@ export const assembly = {
       }
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.request_key) resolve(xhr.response)
-        else reject(new ApiError(xhr.status, xhr.response?.detail?.code ?? 'UNKNOWN'))
+        else reject(new ApiError(xhr.status, xhr.response?.detail?.code ?? 'UNKNOWN', xhr.response?.detail?.message))
       }
       xhr.onerror = xhr.ontimeout = () => reject(new Error('连接中断或超时，正在核对服务器提交结果。'))
       xhr.send(body)

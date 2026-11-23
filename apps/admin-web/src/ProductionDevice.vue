@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Search } from '@element-plus/icons-vue'
 import { assembly, errorMessage, production } from '@mes/api-client'
-import type { ProductionChange, ProductionDevice, ProductionRequirement } from '@mes/shared-types'
+import type { AssemblyTask, ProductionChange, ProductionDevice, ProductionRequirement } from '@mes/shared-types'
 import { computed, ref, watch } from 'vue'
 import PanelState from './PanelState.vue'
 import {
@@ -23,6 +23,19 @@ const note = ref('')
 const requirement = ref<ProductionRequirement>()
 const change = ref<ProductionChange>()
 const active = computed(() => props.device.tasks.find(item => item.id === activeId.value))
+const trace = ref<AssemblyTask>()
+const traceError = ref('')
+const traceLoading = ref(false)
+const partPhotos = computed(() => {
+  const groups = new Map<number, string[]>()
+  for (const photo of trace.value?.photos ?? []) {
+    if (photo.requirement_id === null) continue
+    const list = groups.get(photo.requirement_id) ?? []
+    list.push(photo.url)
+    groups.set(photo.requirement_id, list)
+  }
+  return groups
+})
 const canEdit = computed(() => props.device.order_status === 'issued' || props.device.order_status === 'paused')
 const reqById = computed(() => new Map(props.device.materials.map(item => [item.id, item])))
 const taskById = computed(() => new Map(props.device.tasks.map(item => [item.id, item])))
@@ -44,6 +57,22 @@ const title = computed(() => {
 watch(() => props.device.id, () => {
   activeId.value = props.device.tasks[0]?.id
   query.value = ''
+}, { immediate: true })
+watch([() => props.device, activeId], async ([device, taskId], _, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  trace.value = undefined
+  traceError.value = ''
+  traceLoading.value = taskId !== undefined
+  if (taskId === undefined) return
+  try {
+    const result = await assembly.task(device.id, taskId)
+    if (current) trace.value = result
+  } catch (cause) {
+    if (current) traceError.value = errorMessage(cause)
+  } finally {
+    if (current) traceLoading.value = false
+  }
 }, { immediate: true })
 
 async function run(action: () => Promise<void>) {
@@ -164,6 +193,25 @@ function submit() {
             <a v-else :href="item.url">{{ item.name }}</a>
           </template>
         </div>
+        <section class="part-trace" aria-label="零件安装状态与照片">
+          <h3>零件安装状态与照片</h3>
+          <p v-if="traceLoading" role="status">正在读取安装记录…</p>
+          <p v-else-if="traceError" class="error" role="alert">{{ traceError }}</p>
+          <ul v-else class="issue-list">
+            <template v-for="part in trace?.parts ?? []" :key="part.requirement.id">
+              <li v-if="part.task">
+                <div>{{ part.requirement.position_key }} · {{ part.requirement.snapshot.name || '未填写名称' }}</div>
+                <small>已装 {{ part.task.installed }} / {{ part.task.required }} {{ part.requirement.snapshot.unit }} ·
+                  {{ part.has_completion_photo ? '已拍照' : part.photo_required ? '装齐后必拍' : '拍照可选' }}</small>
+                <div v-if="partPhotos.has(part.requirement.id)" class="production-media">
+                  <el-image v-for="(url, index) in partPhotos.get(part.requirement.id)" :key="url"
+                    :src="url" :alt="`位置 ${part.requirement.position_key} 安装照片 ${index + 1}`" fit="contain"
+                    :preview-src-list="partPhotos.get(part.requirement.id)" :initial-index="index" preview-teleported />
+                </div>
+              </li>
+            </template>
+          </ul>
+        </section>
       </div>
     </section>
   </div>

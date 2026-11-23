@@ -89,11 +89,11 @@ def plan_device(db: Session, unit: ProductionUnit, operations: dict[UUID, Operat
         before_dependencies[keys_by_id[task_id]].add(keys_by_id[predecessor_id])
     previous_materials = defaultdict(dict)
     by_requirement = {row.id: row for row in requirements.values()}
-    for task_id, requirement, purpose, quantity, critical in db.execute(select(
+    for task_id, requirement, purpose, quantity, critical, photo_required in db.execute(select(
         ExecutionMaterial.task_id, ExecutionMaterial.requirement_id, ExecutionMaterial.purpose,
-        ExecutionMaterial.quantity, ExecutionMaterial.critical,
+        ExecutionMaterial.quantity, ExecutionMaterial.critical, ExecutionMaterial.photo_required,
     ).where(ExecutionMaterial.unit_id == unit.id)):
-        previous_materials[keys_by_id[task_id]][by_requirement[requirement].bom_item_id] = (purpose, quantity, critical)
+        previous_materials[keys_by_id[task_id]][by_requirement[requirement].bom_item_id] = (purpose, quantity, critical, photo_required)
 
     graph = {}
     new_materials = {}
@@ -105,7 +105,7 @@ def plan_device(db: Session, unit: ProductionUnit, operations: dict[UUID, Operat
             conflict("ROUTE_APPLY_DUPLICATE_CODE", f"设备 {unit.serial_no} 合并后的工序编号 {code} 重复。")
         codes.add(code)
         expected_dependencies = set(operation.depends_on)
-        expected_materials = {x.bom_item_id: (x.purpose, x.quantity, x.critical) for x in operation.materials}
+        expected_materials = {x.bom_item_id: (x.purpose, x.quantity, x.critical, x.photo_required) for x in operation.materials}
         if task is None or task.status == "pending":
             graph[key] = expected_dependencies
             new_materials[key] = expected_materials
@@ -137,7 +137,7 @@ def plan_device(db: Session, unit: ProductionUnit, operations: dict[UUID, Operat
     with localcontext() as context:
         context.prec = 1800
         for rows in new_materials.values():
-            for bom_id, (purpose, quantity, _) in rows.items():
+            for bom_id, (purpose, quantity, _, _) in rows.items():
                 if purpose == "install":
                     allocated[bom_id] += quantity
         configured = defaultdict(Decimal)
@@ -226,7 +226,7 @@ def apply_revision(db: Session, order: WorkOrder, body: RouteRevisionApply, acto
             ])
             db.add_all([
                 ExecutionMaterial(unit_id=plan.unit.id, task_id=task.id, requirement_id=plan.requirements[link.bom_item_id].id,
-                    purpose=link.purpose, quantity=link.quantity, critical=link.critical)
+                    purpose=link.purpose, quantity=link.quantity, critical=link.critical, photo_required=link.photo_required)
                 for link in operation.materials
             ])
     log_event(db, actor.id, "production.route_revision_applied", "work_order", order.id,

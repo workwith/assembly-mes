@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
+import { ElConfigProvider, ElDatePicker } from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { errorMessage, production } from '@mes/api-client'
 import type { ProductionOrderOption, WorkOrderIssue, WorkOrderIssueUpdate } from '@mes/shared-types'
 import { onMounted, ref } from 'vue'
@@ -133,7 +135,13 @@ defineExpose({ reload })
           :loading="orderLoading" aria-label="关联工单" placeholder="搜索工单编号或名称">
           <el-option v-for="option in options" :key="option.id" :label="option.code + ' · ' + option.name" :value="option.id" />
         </el-select></label>
-        <label>计划日期<input v-model="form.due_on" type="date" required></label>
+        <label for="issue-plan-date">计划日期
+          <ElConfigProvider :locale="zhCn">
+            <ElDatePicker id="issue-plan-date" v-model="form.due_on" aria-label="计划日期" type="date"
+              placeholder="点击选择日期" format="YYYY年MM月DD日" value-format="YYYY-MM-DD"
+              :editable="false" :automatic-dropdown="true" :value-on-clear="''" popper-class="issue-date-calendar" />
+          </ElConfigProvider>
+        </label>
         <label v-if="editing">处理状态<select v-model="form.status">
           <option v-for="(name, key) in statuses" :key="key" :value="key">{{ name }}</option>
         </select></label>

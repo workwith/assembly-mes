@@ -1,0 +1,117 @@
+.assembly-screen {
+  --assembly-gap: var(--mes-space-3);
+  --van-button-primary-background: var(--mes-blue);
+  --van-button-primary-border-color: var(--mes-blue);
+  color: var(--mes-text);
+  font-family: var(--mes-font);
+}
+.assembly-screen :where(button, input):focus-visible { outline: 2px solid var(--mes-focus); outline-offset: 2px; }
+.assembly-screen .card {
+  padding: var(--mes-space-4);
+  margin-bottom: var(--assembly-gap);
+  border-color: var(--mes-border);
+  border-radius: var(--mes-radius-panel);
+  box-shadow: var(--mes-shadow-panel);
+}
+.assembly-screen h2 { margin: 0 0 var(--mes-space-2); font-size: 1.12rem; line-height: 1.3; overflow-wrap: anywhere; }
+.assembly-screen .card p { margin-block: var(--mes-space-2); }
+.task-context {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 4; margin: 0 0 var(--assembly-gap);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--mes-space-3);
+  padding: var(--mes-space-2) var(--mes-space-3);
+  background: var(--mes-rail); color: var(--mes-surface); border-radius: var(--mes-radius-panel);
+  box-shadow: var(--mes-shadow-panel);
+}
+.task-context-copy { min-width: 0; }
+.task-device {
+  display: flex; align-items: center; gap: var(--mes-space-1); min-height: 44px; max-width: 100%;
+  padding: 0; border: 0; background: transparent; cursor: pointer;
+  color: #c5d8fa; font: .77rem/1.35 var(--mes-mono); text-align: left;
+}
+.task-device span { overflow-wrap: anywhere; }
+.task-context h1 { margin: 0 0 var(--mes-space-1); font-size: clamp(1rem, 4vw, 1.24rem); line-height: 1.3; overflow-wrap: anywhere; }
+.task-context-state {
+  flex: none; padding: var(--mes-space-1) var(--mes-space-2); border-radius: var(--mes-radius-control);
+  background: #2a4165; color: #e4eeff; font-size: .78rem;
+}
+.task-context-state[data-state="completed"] { background: var(--mes-positive-soft); color: var(--mes-positive); }
+.task-guidance .task-code { color: var(--mes-muted); font: .82rem/1.4 var(--mes-mono); }
+.guidance-details summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650; color: var(--mes-blue-pressed); }
+.guidance-details summary:focus-visible { outline: 2px solid var(--mes-focus); outline-offset: 2px; }
+.guidance-details a { display: block; margin-top: var(--mes-space-2); overflow-wrap: anywhere; }
+.task-guidance .instruction { padding-inline-start: var(--mes-space-3); border-inline-start: 2px solid var(--mes-focus); }
+.assembly-screen .material-tile { background: var(--mes-subtle); padding: var(--mes-space-3); }
+.assembly-screen .part-group h3 { margin-block: var(--mes-space-3) var(--mes-space-2); }
+.part-group-toggle {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--mes-space-2);
+  width: 100%; min-height: var(--mes-target-touch); padding: var(--mes-space-2) var(--mes-space-3);
+  text-align: left; font: inherit; font-weight: 650; color: var(--mes-text); background: var(--mes-blue-soft);
+  border: 1px solid var(--mes-border); border-radius: var(--mes-radius-control); overflow-wrap: anywhere; cursor: pointer;
+}
+.part-group-toggle small { display: block; margin-top: var(--mes-space-1); color: var(--mes-muted); font-size: .76rem; font-weight: 500; }
+.assembly-screen .critical-material { border-inline-start: 3px solid var(--mes-caution); }
+.critical-chip {
+  display: inline-flex; align-items: center; gap: var(--mes-space-1); width: fit-content;
+  padding: 2px var(--mes-space-2); margin-inline-start: var(--mes-space-2);
+  white-space: nowrap; border-radius: var(--mes-radius-control); background: var(--mes-caution-soft);
+  color: var(--mes-caution); font-size: .78rem; font-weight: 700;
+}
+.part-detail-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mes-space-1); }
+.part-detail-title .critical-chip { margin-inline-start: 0; }
+.assembly-screen .material-tile-quantities { color: var(--mes-positive); }
+.assembly-screen .draft-marker, .pending-photo-note { color: var(--mes-caution); }
+.assembly-screen .pending-photo-note { grid-column: 1 / -1; margin: 0; font-size: .82rem; overflow-wrap: anywhere; }
+.assembly-part .part-installed { color: var(--mes-positive); font-weight: 650; }
+.part-reference {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start; gap: var(--mes-space-3); margin-block: var(--mes-space-3);
+}
+.part-reference:has(.part-meta:only-child) { grid-template-columns: minmax(0, 1fr); }
+.assembly-part .part-meta {
+  grid-template-columns: minmax(3.25rem, auto) minmax(0, 1fr);
+  margin: 0; gap: var(--mes-space-2); font-size: .83rem; line-height: 1.4;
+}
+.assembly-part .part-path { padding-block: var(--mes-space-2); border-block-start: 1px solid var(--mes-border); }
+.part-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 52px), 1fr)); }
+.part-images button { position: relative; overflow: hidden; min-width: 0; }
+.part-images button:first-child { grid-column: 1 / -1; }
+.assembly-screen .part-images img { width: 100%; height: auto; aspect-ratio: 1.25; background: var(--mes-subtle); }
+.part-images .van-icon {
+  position: absolute; bottom: 5px; right: 5px; padding: 4px; border-radius: var(--mes-radius-control);
+  background: var(--mes-surface); color: var(--mes-blue-pressed);
+}
+.assembly-part .quantity-summary { margin-block: var(--mes-space-3); font-size: .86rem; table-layout: fixed; }
+.quantity-summary :is(th, td) { border-color: var(--mes-border); }
+.quantity-summary thead th { color: var(--mes-muted); font-weight: 600; }
+.quantity-summary :is(th, td):first-child { width: 30%; }
+.quantity-summary tr:last-child > * { background: var(--mes-blue-soft); }
+.assembly-part .quantity-box { padding-top: var(--mes-space-2); }
+.quantity-box label { font-weight: 650; }
+.assembly-screen .quantity-input input { background: var(--mes-subtle); border-color: var(--mes-border); }
+.assembly-screen .quantity-input button { color: var(--mes-blue-pressed); border-color: var(--mes-border); background: var(--mes-blue-soft); }
+.assembly-screen .capture-control {
+  min-height: var(--mes-target-touch); color: var(--mes-blue-pressed); border-color: var(--mes-focus);
+  background: var(--mes-blue-soft); border-radius: var(--mes-radius-control);
+}
+.evidence-count { color: var(--mes-muted); font-size: .88rem; }
+.assembly-screen .assembly-alert { margin-block: var(--assembly-gap); border-inline-start: 3px solid var(--mes-border); }
+.assembly-screen .assembly-alert.success { border-inline-start-color: var(--mes-positive); background: var(--mes-positive-soft); }
+.assembly-screen .assembly-alert.error { border-inline-start-color: var(--mes-negative); background: var(--mes-negative-soft); }
+.assembly-screen .submission-card { border-inline-start: 3px solid var(--mes-caution); background: var(--mes-caution-soft); }
+.submission-card code { color: var(--mes-muted); font: .77rem var(--mes-mono); }
+.submission-card progress { display: block; width: 100%; margin-block: var(--mes-space-2); accent-color: var(--mes-blue); }
+.assembly-screen .assembly-actions {
+  position: sticky; bottom: 0; z-index: 3; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--mes-space-2); padding: var(--mes-space-2);
+  padding-bottom: max(var(--mes-space-2), env(safe-area-inset-bottom));
+  background: var(--mes-surface); border: 1px solid var(--mes-border); border-radius: var(--mes-radius-panel);
+  box-shadow: var(--mes-shadow-overlay);
+}
+.assembly-screen .assembly-actions .van-button { min-height: var(--mes-target-touch); }
+.assembly-screen :where(input, button, [role="alert"]) { scroll-margin-block: 92px 78px; }
+
+@media (max-width: 360px) {
+  .assembly-screen .card { padding: var(--mes-space-3); }
+  .part-reference { gap: var(--mes-space-2); }
+  .assembly-screen .assembly-actions { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
+}

@@ -395,7 +395,8 @@ export interface paths {
         /** Update Route */
         put: operations["update_route_api_v1_routing_routes__route_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Route */
+        delete: operations["delete_route_api_v1_routing_routes__route_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -533,7 +534,8 @@ export interface paths {
         /** Update Order */
         put: operations["update_order_api_v1_production_orders__order_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Order */
+        delete: operations["delete_order_api_v1_production_orders__order_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1075,6 +1077,8 @@ export interface components {
             unallocated: string[];
             /** Photos */
             photos: components["schemas"]["PhotoView"][];
+            /** Operation Photo Count */
+            operation_photo_count: number;
             /** Can Finish */
             can_finish: boolean;
         };
@@ -1508,6 +1512,11 @@ export interface components {
              * @default false
              */
             critical: boolean;
+            /**
+             * Photo Required
+             * @default false
+             */
+            photo_required: boolean;
         };
         /** MaterialLink */
         "MaterialLink-Output": {
@@ -1525,6 +1534,11 @@ export interface components {
              * @default false
              */
             critical: boolean;
+            /**
+             * Photo Required
+             * @default false
+             */
+            photo_required: boolean;
         };
         /** MediaLink */
         MediaLink: {
@@ -1913,6 +1927,10 @@ export interface components {
             purpose: "install" | "reference" | "inspect";
             /** Critical */
             critical: boolean;
+            /** Photo Required */
+            photo_required: boolean;
+            /** Has Completion Photo */
+            has_completion_photo: boolean;
             unit: components["schemas"]["Totals"];
             order: components["schemas"]["Totals"];
             task: components["schemas"]["Totals"] | null;
@@ -2283,6 +2301,8 @@ export interface components {
             quantity: string | null;
             /** Critical */
             critical: boolean;
+            /** Photo Required */
+            photo_required: boolean;
         };
         /** TaskSnapshot */
         TaskSnapshot: {
@@ -3408,6 +3428,40 @@ export interface operations {
             };
         };
     };
+    delete_route_api_v1_routing_routes__route_id__delete: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                route_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     copy_route_api_v1_routing_routes__route_id__copy_post: {
         parameters: {
             query?: never;
@@ -3742,6 +3796,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrderView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_order_api_v1_production_orders__order_id__delete: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

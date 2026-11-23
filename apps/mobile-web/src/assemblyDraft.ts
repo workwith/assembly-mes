@@ -7,7 +7,14 @@ export type Draft = {
   quantity: string
   photos: File[]
   requirement?: number
+  evidenceFor?: number
   attempted: boolean
+}
+export type DraftInput = Pick<Draft, 'quantity' | 'photos'>
+export type TaskDraft = {
+  positions: Record<string, DraftInput>
+  requirement?: number
+  pending?: Draft
 }
 
 function openDrafts() {
@@ -19,7 +26,7 @@ function openDrafts() {
   })
 }
 
-export async function accessDraft(key: string, value?: Draft | null): Promise<Draft | undefined> {
+export async function accessDraft(key: string, value?: TaskDraft | null): Promise<TaskDraft | Draft | undefined> {
   const database = await openDrafts()
   try {
     return await new Promise((resolve, reject) => {

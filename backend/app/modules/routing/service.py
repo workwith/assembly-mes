@@ -176,6 +176,8 @@ def validate(
                     reject("INVALID_BOM_ITEM", "关联的安装位置不属于路线指定的 BOM 版本。", op)
                 if (link.purpose == "install") != (link.quantity is not None):
                     reject("INVALID_QUANTITY", "安装用途必须分配正数量，参考和质检用途不得填写安装量。", op)
+                if link.photo_required and link.purpose != "install":
+                    reject("INVALID_MATERIAL_PHOTO_RULE", "只有安装用料可以设置零件必拍。", op)
                 if link.purpose == "install" and link.quantity is not None:
                     totals[link.bom_item_id] += link.quantity
             if len({(link.source, link.id) for link in op.media}) != len(op.media):

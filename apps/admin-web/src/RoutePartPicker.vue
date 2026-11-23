@@ -6,17 +6,15 @@ import type { ElTree } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import PanelState from './PanelState.vue'
 
-type Purpose = 'install' | 'reference'
 interface TreeNode extends BomNode { children: TreeNode[] }
 
 const props = defineProps<{ nodes: BomNode[], bomVersion: number, mode: 'material' | 'media', linkedIds?: number[] }>()
-const emit = defineEmits<{ material: [BomNode[], Purpose], media: [RouteAsset] }>()
+const emit = defineEmits<{ material: [BomNode[]], media: [RouteAsset] }>()
 const search = ref('')
 const treeRef = ref<InstanceType<typeof ElTree>>()
 const selected = ref<TreeNode>()
 const checkedIds = ref<Set<number>>(new Set())
 const useChecks = ref(false)
-const purpose = ref<Purpose>('reference')
 const detail = ref<BomNodeDetail>()
 const busy = ref(false)
 const error = ref('')
@@ -143,11 +141,8 @@ function citeImage() {
       </template>
     </div>
     <div v-if="mode === 'material'" class="route-picker-footer">
-      <label class="inline-filter">关联用途
-        <select v-model="purpose" aria-label="关联用途"><option value="reference">参考</option><option value="install">安装</option></select>
-      </label>
       <span v-if="useChecks">已选 {{ candidates.length }} 个零件</span>
-      <el-button type="primary" :disabled="!candidates.length" @click="emit('material', candidates, purpose)">
+      <el-button type="primary" :disabled="!candidates.length" @click="emit('material', candidates)">
         {{ useChecks ? '关联所选零件' : selected?.children.length ? '仅关联此组件位置' : '关联该位置' }}
       </el-button>
     </div>

@@ -149,6 +149,7 @@ class ExecutionMaterial(Base):
                              name="fk_execution_material_requirement"),
         CheckConstraint("(purpose = 'install' AND quantity IS NOT NULL AND quantity > 0) OR "
                         "(purpose IN ('reference','inspect') AND quantity IS NULL)", name="ck_execution_material_purpose"),
+        CheckConstraint("NOT photo_required OR purpose = 'install'", name="ck_execution_material_photo"),
         Index("ix_execution_material_requirement", "unit_id", "requirement_id"),
     )
 
@@ -158,6 +159,7 @@ class ExecutionMaterial(Base):
     purpose: Mapped[str] = mapped_column(String(16))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric)
     critical: Mapped[bool]
+    photo_required: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class UnitConfigChange(Base):

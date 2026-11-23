@@ -6,10 +6,10 @@ from typing import Annotated
 from uuid import uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.audit.models import AuditLog
@@ -20,7 +20,7 @@ from app.modules.bom.models import ProductModel
 from app.modules.identity.models import User
 from app.modules.identity.security import Db, fail, permissions, protect_write, require
 
-from .models import OperationMedia, ProcessRoute, RouteAsset
+from .models import OperationMedia, ProcessOperation, ProcessRoute, RouteAsset
 from .schemas import (
     AssetResult, RevisionInput, RouteCopy, RouteCreate, RouteSummary, RouteUpdate, RouteValidation, RouteView,
 )
@@ -110,6 +110,21 @@ def update_route(route_id: int, body: RouteUpdate, actor: Manager, db: Db):
     result = route_view(db, route)
     db.commit()
     return result
+
+
+@router.delete("/{route_id}", status_code=204, dependencies=WRITE)
+def delete_route(route_id: int, revision: Annotated[int, Query(gt=0)], actor: Manager, db: Db):
+    route = get_route(db, actor, route_id, edit=True)
+    editable(route, revision)
+    keys = set(db.scalars(select(RouteAsset.object_key).where(RouteAsset.route_id == route_id)))
+    log_event(db, actor.id, "routing.draft_deleted", "process_route", route_id,
+              code=route.code, version=route.version_code, name=route.name)
+    db.execute(delete(ProcessOperation).where(ProcessOperation.route_id == route_id))
+    db.delete(route)
+    db.commit()
+    if keys:
+        referenced = set(db.scalars(select(RouteAsset.object_key).where(RouteAsset.object_key.in_(keys))))
+        storage.remove(sorted(keys - referenced))
 
 
 def create_copy(db: Db, actor: User, origin: ProcessRoute, body: RouteCopy) -> RouteView:

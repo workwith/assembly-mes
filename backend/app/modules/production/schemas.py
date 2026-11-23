@@ -123,6 +123,7 @@ class TaskMaterialView(BaseModel):
     purpose: Literal["install", "reference", "inspect"]
     quantity: Decimal | None
     critical: bool
+    photo_required: bool
 
 
 class TaskView(BaseModel):

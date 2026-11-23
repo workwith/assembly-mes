@@ -1,0 +1,65 @@
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from test_assembly import ASSEMBLY, make_photo, require, send
+from test_production import HEADER, ORDERS, ROOT, act, admin, login, new_order, sources  # noqa: F401
+
+
+def test_frozen_position_photo_requires_evidence_after_last_install(admin, sources):
+    source = sources[0]
+    origin = f"/api/v1/routing/routes/{source['route_id']}"
+    draft = require(admin.post(f"{origin}/revise"), 200)
+    route = f"/api/v1/routing/routes/{draft['id']}"
+    draft["operations"][0]["materials"][0]["photo_required"] = True
+    inspection_link = draft["operations"][2]["materials"][0]
+    inspection_link["photo_required"] = True
+    update = {"revision": draft["revision"], "name": draft["name"], "operations": draft["operations"]}
+    rejected = require(admin.put(route, json=update), 422)["detail"]
+    assert any(item["code"] == "INVALID_MATERIAL_PHOTO_RULE" for item in rejected["issues"])
+    inspection_link["photo_required"] = False
+    saved = require(admin.put(route, json=update), 200)
+    published = require(admin.post(f"{route}/publish", json={"revision": saved["revision"]}), 200)
+    assert published["operations"][0]["materials"][0]["photo_required"] is True
+    assert require(admin.get(origin), 200)["operations"][0]["materials"][0]["photo_required"] is False
+    order = new_order(admin, {**source, "route_id": draft["id"]}, "PART-EVIDENCE", 2)
+    order = require(act(admin, order, "issue"), 200)
+    units = require(admin.get(f"{ORDERS}/{order['id']}/units"), 200)
+    detail, other = [require(admin.get(f"{ROOT}/units/{unit['id']}"), 200) for unit in units]
+    task, next_task = detail["tasks"][:2]
+    target = task["materials"][0]["requirement_id"]
+    other_target = other["tasks"][0]["materials"][0]["requirement_id"]
+    assert task["materials"][0]["photo_required"]
+    assert not next_task["materials"][0]["photo_required"]
+    path = f"{ASSEMBLY}/devices/{detail['id']}/tasks/{task['id']}"
+    require(admin.post("/api/v1/users", json={
+        "username": "part-photo", "display_name": "Assembler", "password": "1", "roles": ["assembler"],
+    }), 201)
+
+    with TestClient(app, headers=HEADER) as worker:
+        login(worker, "part-photo")
+        assert require(send(worker, path, "evidence", requirement_id=target, photos=[make_photo("blue")]), 409)[
+            "detail"]["code"] == "ASSEMBLY_PART_NOT_INSTALLED"
+        assert require(send(worker, path, "evidence", requirement_id=other_target, photos=[make_photo("blue")]), 422)[
+            "detail"]["code"] == "ASSEMBLY_PART_NOT_ALLOCATED"
+        require(send(worker, path, "install", requirement_id=target, quantity="4", photos=[make_photo("red")]), 200)
+        require(send(worker, path, "evidence", photos=[make_photo("blue"), make_photo("green")]), 200)
+        require(send(worker, path, "install", requirement_id=target, quantity="6"), 200)
+        missing = require(send(worker, path, "finish"), 409)["detail"]
+        assert missing["code"] == "ASSEMBLY_PART_PHOTOS_REQUIRED" and "A/SEAL" in missing["message"]
+        current = require(worker.get(path), 200)
+        assert not current["can_finish"] and current["operation_photo_count"] == 2
+        assert current["parts"][0]["has_completion_photo"] is False
+        key = str(uuid4())
+        receipt = require(send(worker, path, "evidence", key=key, requirement_id=target, photos=[make_photo("purple")]), 200)
+        assert receipt["position_key"] == "A/SEAL" and receipt["quantity"] is None
+        assert require(send(worker, path, "evidence", key=key, requirement_id=target, photos=[make_photo("purple")]), 200) == receipt
+        saved = require(worker.get(path), 200)
+        assert saved["can_finish"] and saved["parts"][0]["has_completion_photo"]
+        assert saved["parts"][0]["task"]["installed"] == "10"
+        scoped = [photo for photo in saved["photos"] if photo["requirement_id"] == target]
+        assert len(scoped) == 2
+        assert worker.get(scoped[-1]["url"]).status_code == 200
+        assert worker.get(scoped[-1]["url"].replace(f"/devices/{detail['id']}/", f"/devices/{other['id']}/")).status_code == 404
+        assert require(send(worker, path, "finish"), 200)["result_status"] == "completed"

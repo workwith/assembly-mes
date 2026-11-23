@@ -6,7 +6,7 @@ import json
 from uuid import UUID, uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -95,6 +95,25 @@ def photo_rows(db: Session, task_id: int):
                            .where(AssemblyRecord.task_id == task_id).order_by(AssemblyPhoto.id)))
 
 
+def photo_status(db: Session, task, rows):
+    required = {link.requirement_id for link in task.materials if link.photo_required}
+    latest_photo = {}
+    whole_operation = 0
+    for photo, requirement_id in rows:
+        if requirement_id is None:
+            whole_operation += 1
+        else:
+            latest_photo[requirement_id] = max(latest_photo.get(requirement_id, 0), photo.record_id)
+    last_installation = db.execute(select(AssemblyRecord.requirement_id, func.max(AssemblyRecord.id))
+        .where(AssemblyRecord.task_id == task.id, AssemblyRecord.kind == "install",
+               AssemblyRecord.requirement_id.in_(latest_photo))
+        .group_by(AssemblyRecord.requirement_id)) if latest_photo else []
+    covered = {requirement_id for requirement_id, record_id in last_installation
+               if latest_photo[requirement_id] >= record_id}
+    # Legacy tasks and tasks with only optional positions retain the existing operation-wide count.
+    return required, covered, whole_operation if required else len(rows)
+
+
 def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: int, can_execute: bool):
     _, items = task_items(db, order, unit, can_execute)
     selected = next((item for item in items if item.task.id == task_id), None)
@@ -102,6 +121,8 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
         fail(404, "TASK_NOT_FOUND")
     requirements = unit_requirements(db, unit.id)
     requirements_by_bom = {value.bom_item_id: value for value in requirements}
+    rows = photo_rows(db, task_id)
+    required_photos, covered_photos, operation_count = photo_status(db, selected.task, rows)
     with localcontext() as ctx:
         ctx.prec = 1800
         amounts = allocations(db, unit.id)
@@ -134,15 +155,18 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
                 hierarchy.append(position.snapshot.name)
             purpose, critical = links[row.id]
             parts.append(PartView(requirement=row, purpose=purpose, critical=critical,
+                photo_required=row.id in required_photos, has_completion_photo=row.id in covered_photos,
                 unit=totals(row.effective_quantity, finished_by_requirement[row.id]),
                 order=totals(order_required[row.bom_item_id], order_installed.get(row.bom_item_id, ZERO)),
                 task=totals(amounts[task_id, row.id], installed.get((task_id, row.id), ZERO)) if purpose == "install" else None,
                 hierarchy=list(reversed(hierarchy))))
         gaps = frozen_gaps(requirements)
         photos = [PhotoView(id=photo.id, requirement_id=req, url=f"/api/v1/assembly/devices/{unit.id}/tasks/{task_id}/photos/{photo.id}")
-                  for photo, req in photo_rows(db, task_id)]
+                  for photo, req in rows]
         return AssemblyTaskView(**selected.model_dump(), parts=parts, unallocated=gaps, photos=photos,
+            operation_photo_count=operation_count,
             can_finish=(selected.can_execute and selected.dependency_ready and not gaps
+                        and required_photos <= covered_photos
                         and all(part.task is None or part.task.remaining == ZERO for part in parts)))
 
 
@@ -198,33 +222,46 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
     if item.predecessor_ids and db.scalar(select(ExecutionTask.id).where(
             ExecutionTask.id.in_(item.predecessor_ids), ExecutionTask.status != "completed").limit(1)):
         fail(409, "ASSEMBLY_DEPENDENCY")
-    existing = [record for record, _ in photo_rows(db, task_id)] if photos or action == "finish" else []
-    hashes = [photo.sha256 for photo in existing] + [photo[1] for photo in photos]
-    if len(set(hashes)) != len(hashes):
-        fail(422, "ASSEMBLY_PHOTO_DUPLICATE")
-    if len(hashes) > 64:
-        fail(422, "ASSEMBLY_PHOTO_LIMIT")
+    existing = photo_rows(db, task_id) if photos or action == "finish" else []
+    if photos:
+        hashes = [photo.sha256 for photo, _ in existing] + [photo[1] for photo in photos]
+        if len(set(hashes)) != len(hashes):
+            fail(422, "ASSEMBLY_PHOTO_DUPLICATE")
+        if sum(target == requirement_id for _, target in existing) + len(photos) > 64:
+            fail(422, "ASSEMBLY_PHOTO_LIMIT")
     requirement = None
     outcome = "in_progress"
     with localcontext() as ctx:
         ctx.prec = 1800
-        if action in {"install", "finish"}:
+        if action in {"install", "finish"} or requirement_id is not None:
             amounts = allocations(db, unit_id)
             installed = installation_sums(db, unit_id)
-        if action == "install":
+        if requirement_id is not None:
             requirement = db.get(UnitMaterialRequirement, requirement_id)
             if requirement is None or requirement.unit_id != unit_id or (task_id, requirement_id) not in amounts:
                 fail(422, "ASSEMBLY_PART_NOT_ALLOCATED")
+        if action == "install":
             total_installed = sum(value for (_, req), value in installed.items() if req == requirement_id)
             if (quantity + installed.get((task_id, requirement_id), ZERO) > amounts[task_id, requirement_id]
                     or quantity + total_installed > requirement.effective_quantity):
                 fail(409, "ASSEMBLY_OVER_QUANTITY")
+        elif action == "evidence" and requirement_id is not None:
+            if installed.get((task_id, requirement_id), ZERO) <= ZERO:
+                fail(409, "ASSEMBLY_PART_NOT_INSTALLED")
         elif action == "finish":
-            if frozen_gaps(unit_requirements(db, unit_id)):
+            requirements = unit_requirements(db, unit_id)
+            if frozen_gaps(requirements):
                 fail(409, "ASSEMBLY_UNALLOCATED")
             if any(value != installed.get((task_id, req), ZERO) for (task, req), value in amounts.items() if task == task_id):
                 fail(409, "ASSEMBLY_QUANTITY_INCOMPLETE")
-            if len(hashes) < max(1, item.snapshot.min_photos):
+            required_photos, covered_photos, operation_count = photo_status(db, item, existing)
+            missing = required_photos - covered_photos
+            if missing:
+                labels = [f"{row.position_key} {row.snapshot.name}".strip() for row in requirements if row.id in missing]
+                suffix = f" 等 {len(labels)} 个位置" if len(labels) > 5 else ""
+                raise HTTPException(409, detail={"code": "ASSEMBLY_PART_PHOTOS_REQUIRED",
+                    "message": f"请补拍装齐后的零件照片：{'、'.join(labels[:5])}{suffix}"})
+            if operation_count + len(photos) < max(1, item.snapshot.min_photos):
                 fail(409, "ASSEMBLY_PHOTOS_REQUIRED")
             outcome = "completed"
 

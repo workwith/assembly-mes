@@ -27,6 +27,8 @@ class PartView(BaseModel):
     requirement: RequirementView
     purpose: Literal["install", "reference", "inspect"]
     critical: bool
+    photo_required: bool
+    has_completion_photo: bool
     unit: Totals
     order: Totals
     task: Totals | None
@@ -62,6 +64,7 @@ class AssemblyTaskView(TaskListItem):
     parts: list[PartView]
     unallocated: list[str]
     photos: list[PhotoView]
+    operation_photo_count: int
     can_finish: bool
 
 

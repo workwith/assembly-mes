@@ -7,6 +7,17 @@
   margin-bottom: var(--space-3);
 }
 .production-context p { margin-top: var(--space-1); color: var(--muted); }
+.production-context > div { min-width: 0; overflow-wrap: anywhere; }
+.production-context h2 { margin-block: var(--space-1); font-size: clamp(1.18rem, 2vw, 1.5rem); }
+.order-code { color: var(--muted); font: .81rem/1.45 var(--type-mono); overflow-wrap: anywhere; }
+.order-list-count { margin-inline-start: auto; color: var(--muted); font-size: .82rem; }
+.order-list .data-table td.el-table__cell { padding-block: var(--space-2); }
+.order-list .order-code { margin-top: 2px; }
+.order-progress-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.order-progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 9px; background: var(--brand-soft); }
+.order-progress::-webkit-progress-bar { background: var(--brand-soft); border-radius: 9px; }
+.order-progress::-webkit-progress-value { background: var(--brand); border-radius: 9px; }
+.order-progress::-moz-progress-bar { background: var(--brand); border-radius: 9px; }
 .production-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); padding: var(--space-3); gap: var(--space-3); }
 .production-summary > div { display: grid; gap: var(--space-2); padding: var(--space-2); background: var(--surface-subtle); border-radius: var(--radius-sm); }
 .production-summary span { color: var(--muted); font-size: .85rem; }
@@ -26,10 +37,14 @@
 .production-task-detail h3 { margin-bottom: var(--space-2); }
 .production-media { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .production-media .el-image { width: 120px; height: 90px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: zoom-in; }
+.part-trace { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .production-table-picture { width: 40px; height: 33px; cursor: zoom-in; vertical-align: middle; }
 @media (max-width: 750px) {
   .production-device-grid { grid-template-columns: minmax(0, 1fr); }
   .production-context { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .order-list .toolbar-search { width: 100%; }
 }
 
 .production-revision-details { max-height: 17rem; overflow: auto; }

@@ -60,8 +60,9 @@ function logout() {
 
 <template>
   <main>
-    <header class="mobile-topbar"><span class="mark" aria-hidden="true"><van-icon name="apps-o" /></span><span>装配 MES</span>
+    <header class="mobile-topbar"><span class="mark" aria-hidden="true"><van-icon name="apps-o" /></span><span class="mobile-brand">装配 MES</span>
       <span v-if="profile && !profile.must_change_password" class="operator">{{ profile.display_name }}</span>
+      <van-button v-if="profile" class="mobile-logout" size="small" plain :disabled="busy" @click="logout">退出登录</van-button>
     </header>
     <p v-if="!ready" role="status">正在检查登录状态…</p>
     <template v-else>
@@ -76,7 +77,6 @@ function logout() {
       </section>
       <AssemblyWorkspace v-else :key="profile.id" :profile="profile" />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <van-button v-if="profile" class="logout-control" block plain :disabled="busy" @click="logout">退出登录</van-button>
     </template>
   </main>
 </template>

@@ -32,6 +32,7 @@ const status = ref('')
 const unitQuery = ref('')
 const editor = ref<'create' | 'edit' | null>(null)
 const transition = ref<Action | null>(null)
+const deleteOpen = ref(false)
 const reason = ref('')
 const routeRevisionOpen = ref(false)
 const revisionTarget = ref<number>()
@@ -176,6 +177,18 @@ function applyAction() {
     units.value = await production.units(result.id)
   })
 }
+function deleteDraft() {
+  return run(async () => {
+    const item = current.value
+    if (!item || item.status !== 'draft') return
+    await production.deleteDraft(item.id, item.revision)
+    orders.value = orders.value.filter(row => row.id !== item.id)
+    current.value = undefined
+    units.value = []
+    deleteOpen.value = false
+    notice.value = '工单草稿已删除'
+  })
+}
 function openRevision() {
   revisionTarget.value = undefined
   revisionReason.value = ''
@@ -212,12 +225,13 @@ function applyRevision() {
 
 <template>
   <section class="production-page">
-    <PageHeading :title="heading" :description="device ? undefined : '按已发布 BOM 与工艺版本安排生产并查看设备进度。'">
-      <el-button v-if="device" @click="device = undefined">返回工单</el-button>
+    <PageHeading :title="heading" :description="!device && !current ? '查看工单状态、设备进度和工艺版本。' : undefined">
+      <el-button v-if="device" :icon="ArrowLeft" @click="device = undefined">返回工单</el-button>
       <template v-else-if="current">
-        <el-button @click="current = undefined; units = []">返回列表</el-button>
+        <el-button :icon="ArrowLeft" @click="current = undefined; units = []">返回列表</el-button>
         <el-button :icon="Refresh" :loading="busy" @click="openOrder(current.id)">刷新</el-button>
         <template v-if="current.status === 'draft'">
+          <el-button type="danger" plain :disabled="busy" @click="deleteOpen = true; error = ''">删除草稿</el-button>
           <el-button :disabled="busy" @click="openEditor('edit')">编辑工单</el-button>
           <el-button type="primary" :disabled="busy" @click="prepare('issue')">下达工单</el-button>
         </template>
@@ -232,13 +246,13 @@ function applyRevision() {
         <el-button type="primary" :icon="Plus" :disabled="busy" @click="openEditor('create')">新建工单</el-button>
       </template>
     </PageHeading>
-    <el-alert v-if="error && !editor && !transition && !routeRevisionOpen" :title="error" type="error" show-icon :closable="false" role="alert" />
+    <el-alert v-if="error && !editor && !transition && !routeRevisionOpen && !deleteOpen" :title="error" type="error" show-icon :closable="false" role="alert" />
     <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" role="status" />
 
     <DevicePanel v-if="device" :device="device" :can-approve="auth.profile?.permissions.includes('production.approve') ?? false" @updated="refreshDevice" />
     <template v-else-if="current">
       <section class="panel production-context" aria-label="工单信息">
-        <div><h2>{{ current.code }} · {{ current.name }}</h2>
+        <div><span class="order-code">{{ current.code }}</span><h2>{{ current.name }}</h2>
           <p>{{ current.product_name }} · BOM {{ current.bom_code }} · 工艺 {{ current.route_code }} {{ current.route_version }}</p>
           <p v-if="current.active_route_id !== current.route_id">已应用修订 {{ current.active_route_version }}</p>
           <p v-if="current.note">{{ current.note }}</p><p v-if="current.close_reason">关闭原因 {{ current.close_reason }}</p>
@@ -249,7 +263,9 @@ function applyRevision() {
         <div><span>已生成设备 / 计划</span><strong>{{ current.unit_count }} / {{ current.planned_count }}</strong></div>
         <div><span>已完成装配</span><strong>{{ current.completed_units }} 台</strong></div>
         <div><span>已完成工序 / 总数</span><strong>{{ current.progress.completed_tasks }} / {{ current.progress.total_tasks }}</strong></div>
-        <div><span>总体进度</span><strong>{{ current.progress.percent }}%</strong></div>
+        <div><span>总体进度</span><strong>{{ current.progress.percent }}%</strong>
+          <progress class="order-progress" :value="current.progress.percent" max="100" aria-label="工单总体进度"></progress>
+        </div>
       </section>
       <section class="panel production-section" aria-label="设备实例列表">
         <div class="panel-heading"><h2>设备实例列表</h2><span class="panel-count">{{ units.length }} 台</span></div>
@@ -268,26 +284,41 @@ function applyRevision() {
         </template>
       </section>
     </template>
-    <section v-else class="panel" aria-label="生产工单列表">
+    <section v-else class="panel order-list" aria-label="生产工单列表">
       <div class="table-toolbar">
         <el-input v-model="query" class="toolbar-search" :prefix-icon="Search" aria-label="搜索生产工单" placeholder="搜索工单、名称或型号" clearable />
         <label class="inline-filter">状态 <select v-model="status" aria-label="筛选工单状态">
           <option value="">全部状态</option>
           <option v-for="(label, key) in orderLabels" :key="key" :value="key">{{ label }}</option>
         </select></label>
+        <span v-if="orders.length" class="order-list-count">显示 {{ filtered.length }} / 已加载 {{ orders.length }} 张</span>
       </div>
-      <PanelState v-if="!filtered.length" :loading="busy" :title="orders.length ? '没有匹配工单' : '暂无生产工单'" />
+      <PanelState v-if="!filtered.length" :loading="busy" :title="orders.length ? '没有匹配工单' : '暂无生产工单'"
+        :description="orders.length && more ? '当前筛选仅应用于已加载的工单。' : undefined" />
       <el-table v-else :data="filtered" row-key="id" class="data-table">
-        <el-table-column label="工单" min-width="180"><template #default="{ row }"><strong>{{ row.code }}</strong><small class="production-block">{{ row.name }}</small></template></el-table-column>
+        <el-table-column label="工单" min-width="180"><template #default="{ row }"><strong>{{ row.name }}</strong><small class="production-block order-code">{{ row.code }}</small></template></el-table-column>
         <el-table-column prop="product_name" label="产品型号" min-width="130" />
         <el-table-column label="设备 / 计划" min-width="105"><template #default="{ row }">{{ row.unit_count }} / {{ row.planned_count }}</template></el-table-column>
         <el-table-column label="状态" min-width="100"><template #default="{ row }"><el-tag :type="orderColors[row.status as keyof typeof orderColors]">{{ orderLabels[row.status as keyof typeof orderLabels] }}</el-tag></template></el-table-column>
-        <el-table-column label="总体进度" min-width="100"><template #default="{ row }">{{ row.progress.percent }}%</template></el-table-column>
+        <el-table-column label="总体进度" min-width="125"><template #default="{ row }">
+          <div class="order-progress-cell"><progress class="order-progress" :value="row.progress.percent" max="100" aria-label="总体进度"></progress>
+            <span>{{ row.progress.percent }}%</span></div>
+        </template></el-table-column>
         <el-table-column label="创建时间" min-width="165"><template #default="{ row }">{{ displayTime(row.created_at) }}</template></el-table-column>
-        <el-table-column label="操作" width="88"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openOrder(row.id)">打开</el-button></template></el-table-column>
+        <el-table-column label="操作" width="76" fixed="right"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openOrder(row.id)">打开</el-button></template></el-table-column>
       </el-table>
       <div v-if="more" class="table-footer"><el-button :loading="busy" @click="run(() => queryOrders(orders.at(-1)?.id))">加载更多</el-button></div>
     </section>
+
+    <el-dialog v-model="deleteOpen" title="删除工单草稿" class="compact-dialog"
+      :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">
+      <p>删除 {{ current?.code }} · {{ current?.name }}？此操作无法撤销。</p>
+      <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
+      <template #footer><div class="form-footer">
+        <el-button :disabled="busy" @click="deleteOpen = false">取消</el-button>
+        <el-button type="danger" :loading="busy" @click="deleteDraft">确认删除</el-button>
+      </div></template>
+    </el-dialog>
 
     <el-dialog v-model="editorOpen" :title="editor === 'edit' ? '编辑生产工单' : '新建生产工单'" class="compact-dialog"
       :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy">

@@ -29,6 +29,7 @@ const validationOpen = ref(false)
 const publishOpen = ref(false)
 const createOpen = ref(false)
 const copyOpen = ref(false)
+const deleteOpen = ref(false)
 const leaveOpen = ref(false)
 const pickerMode = ref<'material' | 'media' | null>(null)
 const removeOpen = ref(false)
@@ -135,6 +136,18 @@ function closeRoute() {
   banner.value = ''
 }
 
+function deleteDraft() {
+  return run(async () => {
+    const item = route.value
+    if (!item || item.status !== 'draft') return
+    await routing.deleteDraft(item.id, item.revision)
+    routes.value = routes.value.filter(row => row.id !== item.id)
+    deleteOpen.value = false
+    closeRoute()
+    banner.value = '工艺草稿已删除'
+  })
+}
+
 async function selectProduct() {
   draftBoms.value = []
   bomId.value = undefined
@@ -232,7 +245,7 @@ function removeOperation() {
   removeOpen.value = false
 }
 
-function linkNodes(selected: BomNode[], purpose: 'install' | 'reference') {
+function linkNodes(selected: BomNode[]) {
   const materials = active.value?.materials
   if (!materials || !route.value) return
   const linked = new Set(materials.map(item => item.bom_item_id))
@@ -244,13 +257,14 @@ function linkNodes(selected: BomNode[], purpose: 'install' | 'reference') {
   const previouslyAllocated = new Set(route.value.operations
     .flatMap(op => (op.materials ?? []).filter(item => item.purpose === 'install').map(item => item.bom_item_id)))
   materials.push(...additions.map(node => ({
-    bom_item_id: node.id, purpose,
-    quantity: purpose === 'install' && !previouslyAllocated.has(node.id) ? node.unit_quantity : null,
+    bom_item_id: node.id, purpose: 'install' as const,
+    quantity: previouslyAllocated.has(node.id) ? null : node.unit_quantity,
     critical: false,
+    photo_required: false,
   })))
   pickerMode.value = null
   error.value = ''
-  if (purpose === 'install' && additions.some(node => previouslyAllocated.has(node.id))) {
+  if (additions.some(node => previouslyAllocated.has(node.id))) {
     banner.value = '请为其他工序已分配的零件填写本工序安装量。'
   }
 }
@@ -323,6 +337,7 @@ function issueTitle(issue: RouteIssue) {
         <el-button :icon="CopyDocument" :disabled="loading || dirty" @click="showCopy">复制版本</el-button>
         <el-button v-if="readOnly" type="primary" :disabled="loading" @click="revise">修订工艺</el-button>
         <template v-if="!readOnly">
+          <el-button type="danger" plain :disabled="loading" @click="deleteOpen = true; error = ''">删除草稿</el-button>
           <el-button :disabled="loading || dirty" @click="check()">校验路线</el-button>
           <el-button type="primary" plain :icon="Check" :loading="loading && dirty" :disabled="!dirty" @click="save">保存草稿</el-button>
           <el-button type="primary" :disabled="loading || dirty" @click="check(true)">发布工艺版本</el-button>
@@ -333,7 +348,7 @@ function issueTitle(issue: RouteIssue) {
         <el-button type="primary" :icon="Plus" :disabled="loading || !models.length" @click="create">新建工艺路线</el-button>
       </template>
     </PageHeading>
-    <el-alert v-if="error && !createOpen && !copyOpen && !validationOpen && !publishOpen"
+    <el-alert v-if="error && !createOpen && !copyOpen && !validationOpen && !publishOpen && !deleteOpen"
       :title="error" type="error" show-icon :closable="false" role="alert" />
     <el-alert v-if="banner" :title="banner" type="success" show-icon :closable="false" role="status" />
 
@@ -441,6 +456,16 @@ function issueTitle(issue: RouteIssue) {
         <div class="form-footer"><el-button :disabled="loading" @click="copyOpen = false">取消</el-button>
           <el-button type="primary" native-type="submit" :loading="loading">复制为草稿</el-button></div>
       </form>
+    </el-dialog>
+
+    <el-dialog v-model="deleteOpen" title="删除工艺草稿" class="compact-dialog"
+      :close-on-click-modal="!loading" :close-on-press-escape="!loading" :show-close="!loading">
+      <p>删除 {{ route?.code }} {{ route?.version_code }} · {{ route?.name }}？此操作无法撤销。</p>
+      <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
+      <template #footer><div class="form-footer">
+        <el-button :disabled="loading" @click="deleteOpen = false">取消</el-button>
+        <el-button type="danger" :loading="loading" @click="deleteDraft">确认删除</el-button>
+      </div></template>
     </el-dialog>
 
     <el-dialog v-model="pickerOpen" :title="pickerMode === 'media' ? '引用 BOM 截图' : '选择 BOM 安装位置'"

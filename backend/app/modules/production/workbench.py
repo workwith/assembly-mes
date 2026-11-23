@@ -120,7 +120,7 @@ def list_issues(_: Manager, db: Db, offset: Annotated[int, Query(ge=0)] = 0,
 
 @router.post("/issues", response_model=IssueView, dependencies=WRITE, status_code=201)
 def create_issue(body: IssueCreate, actor: Manager, db: Db):
-    order = get_order(db, body.order_id)
+    order = get_order(db, body.order_id, edit=True)
     issue = WorkOrderIssue(**body.model_dump(), status="pending", revision=1, created_by=actor.id, updated_by=actor.id)
     db.add(issue)
     db.flush()
@@ -137,7 +137,7 @@ def update_issue(issue_id: int, body: IssueUpdate, actor: Manager, db: Db):
         fail(404, "WORK_ORDER_ISSUE_NOT_FOUND")
     if issue.revision != body.revision:
         fail(409, "WORK_ORDER_ISSUE_STALE")
-    order = get_order(db, body.order_id)
+    order = get_order(db, body.order_id, edit=True)
     old_status = issue.status
     for field, value in body.model_dump(exclude={"revision"}).items():
         setattr(issue, field, value)

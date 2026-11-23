@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { Button, Field, Form, Icon } from 'vant'
 import 'vant/lib/index.css'
 import App from './App.vue'
+import '../../../packages/ui-tokens/tokens.css'
 import './style.css'
 
 createApp(App).use(Button).use(Field).use(Form).use(Icon).mount('#app')

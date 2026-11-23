@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Collection, Document, Right, User } from '@element-plus/icons-vue'
+import { Box, Collection, Document, Operation, Refresh, Right, User } from '@element-plus/icons-vue'
 import { api, bom, production } from '@mes/api-client'
 import type { ProductionOverview } from '@mes/shared-types'
 import { computed, onMounted, ref } from 'vue'
@@ -25,18 +25,18 @@ const charts = computed(() => {
   const data = metrics.value
   if (!data) return []
   return [
-    { label: '工单状态', values: [
+    { label: '工单状态', icon: Document, values: [
       { name: '草稿', value: data.draft_orders, color: 'pending' },
       { name: '已下达', value: data.issued_orders, color: 'active' },
       { name: '暂停', value: data.paused_orders, color: 'pause' },
       { name: '关闭', value: data.closed_orders, color: 'closed' },
     ] },
-    { label: '设备装配', values: [
+    { label: '设备装配', icon: Box, values: [
       { name: '未开始', value: data.pending_units, color: 'pending' },
       { name: '进行中', value: data.active_units, color: 'active' },
       { name: '已完成', value: data.completed_units, color: 'done' },
     ] },
-    { label: '工序进度', values: [
+    { label: '工序进度', icon: Operation, values: [
       { name: '待开始', value: data.pending_tasks, color: 'pending' },
       { name: '进行中', value: data.active_tasks, color: 'active' },
       { name: '已完成', value: data.completed_tasks, color: 'done' },
@@ -65,30 +65,37 @@ onMounted(() => load())
 
 <template>
   <section class="workbench">
-    <PageHeading title="工作台" :description="`你好，${name}。查看生产进度和待处理问题。`">
-      <el-button :loading="busy" @click="load(true)">刷新</el-button>
-    </PageHeading>
+    <div class="workbench-intro">
+      <PageHeading title="工作台" :description="`你好，${name}。在这里查看生产进度和问题排期。`">
+        <el-button :icon="Refresh" :loading="busy" @click="load(true)">刷新</el-button>
+      </PageHeading>
+    </div>
     <el-alert v-if="failed" title="部分工作台数据加载失败" type="warning" show-icon :closable="false" />
-    <section v-if="canProduce" class="production-overview" aria-label="生产进度">
-      <PanelState v-if="!metrics" :loading="busy" title="暂无生产进度数据" />
-      <article v-for="chart in charts" :key="chart.label" class="panel metric-chart" :aria-label="chart.label">
-        <header><h2>{{ chart.label }}</h2><strong>{{ chart.total }}</strong></header>
-        <div class="metric-track" aria-hidden="true">
-          <span v-for="item in chart.values.filter(option => option.value)" :key="item.name"
-            :class="item.color" :style="{ flexGrow: item.value }" />
-        </div>
-        <ul class="metric-legend">
-          <li v-for="item in chart.values" :key="item.name">
-            <i :class="item.color" aria-hidden="true" /><span>{{ item.name }}</span><b>{{ item.value }}</b>
-          </li>
-        </ul>
-      </article>
+    <section v-if="canProduce" class="workbench-section" aria-label="生产进度">
+      <div class="workbench-section-heading"><h2>生产进度</h2><span>全部工单</span></div>
+      <PanelState v-if="!metrics" class="panel" :loading="busy" :title="failed ? '无法读取生产进度' : '暂无生产进度数据'" />
+      <div v-else class="panel production-overview">
+        <article v-for="chart in charts" :key="chart.label" class="metric-chart" :aria-label="chart.label">
+          <header><span class="overview-icon" aria-hidden="true"><el-icon><component :is="chart.icon" /></el-icon></span>
+            <h3>{{ chart.label }}</h3></header>
+          <strong class="metric-total">{{ chart.total }}</strong>
+          <div class="metric-track" aria-hidden="true">
+            <span v-for="item in chart.values.filter(option => option.value)" :key="item.name"
+              :class="item.color" :style="{ flexGrow: item.value }" />
+          </div>
+          <ul class="metric-legend">
+            <li v-for="item in chart.values" :key="item.name">
+              <i :class="item.color" aria-hidden="true" /><span>{{ item.name }}</span><b>{{ item.value }}</b>
+            </li>
+          </ul>
+        </article>
+      </div>
     </section>
 
     <IssueSchedule v-if="canProduce" ref="schedule" />
 
     <section aria-label="常用功能" class="shortcut-grid">
-      <button v-for="item in shortcuts" :key="item.page" class="panel shortcut" @click="emit('navigate', item.page)">
+      <button v-for="item in shortcuts" :key="item.page" class="shortcut" @click="emit('navigate', item.page)">
         <span class="overview-icon"><el-icon><component :is="item.icon" /></el-icon></span>
         <span class="shortcut-copy"><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
         <el-icon class="shortcut-arrow"><Right /></el-icon>

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Numeric, String, Text,
-    UniqueConstraint, func,
+    UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,6 +76,7 @@ class OperationMaterial(Base):
                              name="fk_operation_material_bom_item"),
         CheckConstraint("(purpose = 'install' AND quantity IS NOT NULL AND quantity > 0 AND quantity < 'Infinity'::numeric) OR "
                         "(purpose IN ('reference', 'inspect') AND quantity IS NULL)", name="ck_operation_material_purpose"),
+        CheckConstraint("NOT photo_required OR purpose = 'install'", name="ck_operation_material_photo"),
         Index("ix_operation_material_node", "bom_version_id", "bom_item_id"),
     )
 
@@ -86,6 +87,7 @@ class OperationMaterial(Base):
     purpose: Mapped[str] = mapped_column(String(16))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric)
     critical: Mapped[bool]
+    photo_required: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class OperationDependency(Base):

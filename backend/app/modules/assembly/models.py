@@ -40,7 +40,8 @@ class AssemblyRecord(Base):
         CheckConstraint(
             "(kind = 'install' AND quantity > 0 AND quantity < 'Infinity'::numeric AND quantity IS NOT NULL "
             "AND requirement_id IS NOT NULL AND position_key IS NOT NULL) OR "
-            "(kind IN ('evidence','finish','inspect') AND quantity IS NULL AND requirement_id IS NULL AND position_key IS NULL)",
+            "(kind = 'evidence' AND quantity IS NULL AND (requirement_id IS NULL) = (position_key IS NULL)) OR "
+            "(kind IN ('finish','inspect') AND quantity IS NULL AND requirement_id IS NULL AND position_key IS NULL)",
             name="ck_assembly_record_kind",
         ),
         CheckConstraint("execution_round > 0", name="ck_assembly_record_round"),
