@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
 import { api, errorMessage } from '@mes/api-client'
 import type { ElInput } from 'element-plus'
 import { QrcodeCanvas } from 'qrcode.vue'
@@ -9,11 +9,13 @@ import Personnel from './Personnel.vue'
 import AuditPanel from './AuditPanel.vue'
 import BomPanel from './BomPanel.vue'
 import Workbench from './Workbench.vue'
+import PageHeading from './PageHeading.vue'
 
 const RoutingPanel = defineAsyncComponent({
   loader: () => import('./RoutingPanel.vue'),
 })
 const ProductionPanel = defineAsyncComponent(() => import('./ProductionPanel.vue'))
+const WarehouseStock = defineAsyncComponent(() => import('./WarehouseStock.vue'))
 const auth = useAuth()
 const ready = ref(false)
 const busy = ref(false)
@@ -23,6 +25,7 @@ const password = ref('')
 const newPassword = ref('')
 const pageSearch = ref('')
 const searchOpen = ref(false)
+const warehouseOpen = ref(false)
 const mobileQrOpen = ref(false)
 const mobileUrl = computed(() => {
   const url = new URL('/mobile/', window.location.origin)
@@ -43,6 +46,8 @@ const links = [
   { id: 'production', label: '生产工单', icon: Document, permission: 'production.manage' },
   { id: 'personnel', label: '人员管理', icon: User },
   { id: 'audit', label: '操作日期', icon: DocumentChecked, permission: 'audit.read' },
+  { id: 'receiving', label: '到货管理', icon: Document, permission: 'warehouse.manage', group: 'warehouse' },
+  { id: 'inventory', label: '库存管理', icon: Box, permission: 'warehouse.manage', group: 'warehouse' },
 ] as const
 type Page = typeof links[number]['id']
 
@@ -51,6 +56,8 @@ const allowed = computed(() => links.filter(link =>
   !('permission' in link) || auth.profile?.permissions.includes(link.permission),
 ))
 const currentPage = computed(() => allowed.value.find(link => link.id === hash.value) ?? links[0])
+const warehouseLinks = computed(() => allowed.value.filter(link => 'group' in link))
+const sidebarLinks = computed(() => allowed.value.filter(link => !('group' in link)))
 const matches = computed(() => allowed.value.filter(link =>
   link.label.toLowerCase().includes(pageSearch.value.trim().toLowerCase()),
 ))
@@ -60,6 +67,7 @@ const canManage = computed(() =>
 
 function syncHash() {
   hash.value = window.location.hash.slice(2)
+  if (links.some(link => link.id === hash.value && 'group' in link)) warehouseOpen.value = true
 }
 
 function navigate(page: Page) {
@@ -153,9 +161,18 @@ function submit() {
         <span class="brand-mark"><el-icon><Box /></el-icon></span><span>装配 MES<small>管理后台</small></span>
       </button>
       <nav aria-label="后台功能">
-        <button v-for="link in allowed" :key="link.id" :class="{ 'secondary-nav': link.id === 'audit' }" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
+        <button v-for="link in sidebarLinks" :key="link.id" :class="{ 'secondary-nav': link.id === 'audit' }" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
           <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
         </button>
+        <div v-if="warehouseLinks.length" class="sidebar-group">
+          <button type="button" :aria-expanded="warehouseOpen" aria-controls="warehouse-menu" @click="warehouseOpen = !warehouseOpen">
+            <el-icon><Box /></el-icon>库房管理<el-icon class="sidebar-group-arrow" :class="{ expanded: warehouseOpen }"><ArrowDown /></el-icon>
+          </button>
+          <div v-show="warehouseOpen" id="warehouse-menu" class="sidebar-subnav">
+            <button v-for="link in warehouseLinks" :key="link.id" type="button"
+              :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">{{ link.label }}</button>
+          </div>
+        </div>
       </nav>
       <button type="button" class="mobile-link" aria-haspopup="dialog" @click="mobileQrOpen = true">移动工作台</button>
     </aside>
@@ -163,6 +180,7 @@ function submit() {
       <header class="topbar">
         <nav class="breadcrumb" aria-label="面包屑">
           <button @click="navigate('workbench')">管理后台</button><span aria-hidden="true">/</span>
+          <template v-if="'group' in currentPage"><span>库房管理</span><span aria-hidden="true">/</span></template>
           <span aria-current="page">{{ currentPage.label }}</span>
         </nav>
         <div class="topbar-actions">
@@ -179,6 +197,11 @@ function submit() {
         <BomPanel v-else-if="currentPage.id === 'bom'" />
         <RoutingPanel v-else-if="currentPage.id === 'routing'" />
         <ProductionPanel v-else-if="currentPage.id === 'production'" />
+        <WarehouseStock v-else-if="currentPage.id === 'inventory'" />
+        <section v-else-if="currentPage.id === 'receiving'">
+          <PageHeading title="到货管理" />
+          <div class="panel receiving-state">开发中</div>
+        </section>
         <AuditPanel v-else />
       </main>
     </div>

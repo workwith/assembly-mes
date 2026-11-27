@@ -8,6 +8,7 @@ from app.modules.bom.models import BomVersion  # noqa: F401
 from app.modules.identity.models import User  # noqa: F401
 from app.modules.production.models import WorkOrder  # noqa: F401
 from app.modules.routing.models import ProcessRoute  # noqa: F401
+from app.modules.warehouse.models import SpareStock  # noqa: F401
 
 if context.is_offline_mode():
     context.configure(url=settings().database_url, target_metadata=Base.metadata, literal_binds=True)

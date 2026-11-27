@@ -984,6 +984,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories */
+        get: operations["categories_api_v1_warehouse_categories_get"];
+        put?: never;
+        /** Create Category */
+        post: operations["create_category_api_v1_warehouse_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/spares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spares */
+        get: operations["spares_api_v1_warehouse_spares_get"];
+        put?: never;
+        /** Create Spare */
+        post: operations["create_spare_api_v1_warehouse_spares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/spares/{spare_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Spare */
+        put: operations["update_spare_api_v1_warehouse_spares__spare_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/spares/{spare_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spare Photo */
+        get: operations["spare_photo_api_v1_warehouse_spares__spare_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1149,6 +1219,13 @@ export interface components {
             /** Photo Id */
             photo_id?: number | null;
         };
+        /** Body_create_spare_api_v1_warehouse_spares_post */
+        Body_create_spare_api_v1_warehouse_spares_post: {
+            /** Payload */
+            payload: string;
+            /** Photo */
+            photo?: string | null;
+        };
         /** Body_import_version_api_v1_bom_versions_import_post */
         Body_import_version_api_v1_bom_versions_import_post: {
             /** File */
@@ -1172,12 +1249,31 @@ export interface components {
             /** Sheet */
             sheet?: string | null;
         };
+        /** Body_update_spare_api_v1_warehouse_spares__spare_id__put */
+        Body_update_spare_api_v1_warehouse_spares__spare_id__put: {
+            /** Payload */
+            payload: string;
+            /** Photo */
+            photo?: string | null;
+        };
         /** Body_upload_asset_api_v1_routing_routes__route_id__assets_post */
         Body_upload_asset_api_v1_routing_routes__route_id__assets_post: {
             /** File */
             file: string;
             /** Revision */
             revision: number;
+        };
+        /** CategoryCreate */
+        CategoryCreate: {
+            /** Name */
+            name: string;
+        };
+        /** CategoryView */
+        CategoryView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** ChangePassword */
         ChangePassword: {
@@ -2280,6 +2376,41 @@ export interface components {
             device: components["schemas"]["UnitView"];
             /** Tasks */
             tasks: components["schemas"]["TaskListItem"][];
+        };
+        /** StockPage */
+        StockPage: {
+            /** Items */
+            items: components["schemas"]["StockView"][];
+            /** Total */
+            total: number;
+        };
+        /** StockView */
+        StockView: {
+            /** Id */
+            id: number;
+            /** Category Id */
+            category_id: number;
+            /** Name */
+            name: string;
+            /** Specification */
+            specification: string;
+            /** Rack */
+            rack: string;
+            /** Level */
+            level: string;
+            /** Slot */
+            slot: string;
+            /** Quantity */
+            quantity: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Photo Url */
+            photo_url?: string | null;
         };
         /** TaskListItem */
         TaskListItem: {
@@ -4750,6 +4881,200 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    categories_api_v1_warehouse_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryView"][];
+                };
+            };
+        };
+    };
+    create_category_api_v1_warehouse_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spares_api_v1_warehouse_spares_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                category_id?: number | null;
+                rack?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_spare_api_v1_warehouse_spares_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_spare_api_v1_warehouse_spares_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_spare_api_v1_warehouse_spares__spare_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                spare_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_update_spare_api_v1_warehouse_spares__spare_id__put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spare_photo_api_v1_warehouse_spares__spare_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spare_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

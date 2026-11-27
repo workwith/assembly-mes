@@ -1,3 +1,4 @@
+import type { WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockPage } from '@mes/shared-types'
 import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
 import type { ProductionOverview, ProductionOrderOption, WorkOrderIssue, WorkOrderIssueCreate, WorkOrderIssueUpdate, ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionUnit } from '@mes/shared-types'
 import type { RouteAssetResult, RouteCopy, RouteCreate, RouteIssue, RouteSummary, RouteUpdate, RouteValidation, RouteView } from '@mes/shared-types'
@@ -79,6 +80,13 @@ const messages: Record<string, string> = {
   ASSEMBLY_ALLOCATION_INVALID: '分配量必须为正且不能超过尚未分配的新增需求。',
   ASSEMBLY_NO_OPEN_TASK: '该设备没有可接收新增需求的未完成工序。',
   ASSEMBLY_COMMAND_INVALID: '请核对安装数量和照片。',
+  WAREHOUSE_CATEGORY_EXISTS: '已有同名分类，请选择现有分类。',
+  WAREHOUSE_CATEGORY_NOT_FOUND: '找不到该分类，请刷新后重试。',
+  WAREHOUSE_SPARE_NOT_FOUND: '找不到该备件，请刷新后重试。',
+  WAREHOUSE_SPARE_STALE: '该库存已被更新，请重新打开后再编辑。',
+  WAREHOUSE_SPARE_EXISTS: '该库位已登记同名、同规格备件，请编辑已有记录。',
+  WAREHOUSE_PHOTO_LIMIT: '照片不能超过 4 MiB。',
+  WAREHOUSE_PHOTO_INVALID: '请选择有效的 JPEG、PNG 或 WebP 照片。',
   VALIDATION_ERROR: '请检查必填项、格式和长度。',
 }
 
@@ -236,5 +244,18 @@ export const assembly = {
       xhr.onerror = xhr.ontimeout = () => reject(new Error('连接中断或超时，正在核对服务器提交结果。'))
       xhr.send(body)
     })
+  },
+}
+
+export const warehouse = {
+  categories: () => request<WarehouseCategory[]>('/warehouse/categories'),
+  createCategory: (name: string) => request<WarehouseCategory>('/warehouse/categories', 'POST', { name }),
+  stock: (query: URLSearchParams) => request<WarehouseStockPage>(`/warehouse/spares?${query}`),
+  save: (body: WarehouseStockInput, photo?: File, id?: number) => {
+    const form = new FormData()
+    form.set('payload', JSON.stringify(body))
+    if (photo) form.set('photo', photo)
+    return request<WarehouseStock>(id === undefined ? '/warehouse/spares' : `/warehouse/spares/${id}`,
+      id === undefined ? 'POST' : 'PUT', form)
   },
 }

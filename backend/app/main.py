@@ -10,6 +10,7 @@ from app.modules.identity.security import Db
 from app.modules.routing.api import router as routing_router
 from app.modules.production.api import router as production_router
 from app.modules.production.workbench import router as workbench_router
+from app.modules.warehouse.api import router as warehouse_router
 
 app = FastAPI(
     title="Assembly MES", version="0.1.0", docs_url="/api/v1/docs",
@@ -21,6 +22,7 @@ app.include_router(routing_router, prefix="/api/v1")
 app.include_router(production_router, prefix="/api/v1")
 app.include_router(workbench_router, prefix="/api/v1")
 app.include_router(assembly_router, prefix="/api/v1")
+app.include_router(warehouse_router, prefix="/api/v1")
 
 
 @app.middleware("http")
