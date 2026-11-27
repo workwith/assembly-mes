@@ -67,16 +67,23 @@ def command(unit_id: int, task_id: int, actor: Worker, db: Db,
     requirement_id: Annotated[int | None, Form(gt=0)] = None,
     quantity: Annotated[Decimal | None, Form(gt=0, max_digits=1600, decimal_places=384)] = None,
     photos: Annotated[list[UploadFile] | None, File()] = None,
+    photo_id: Annotated[int | None, Form(gt=0)] = None,
 ):
     if not is_assembler(actor):
         fail(403, "ASSEMBLY_TASK_FORBIDDEN")
-    if action == "install":
+    if action in {"remove_photo", "replace_photo"}:
+        if (photo_id is None or requirement_id is not None or quantity is not None
+                or len(photos or []) != (1 if action == "replace_photo" else 0)):
+            fail(422, "ASSEMBLY_COMMAND_INVALID")
+    elif photo_id is not None:
+        fail(422, "ASSEMBLY_COMMAND_INVALID")
+    elif action == "install":
         if requirement_id is None or quantity is None:
             fail(422, "ASSEMBLY_COMMAND_INVALID")
     elif quantity is not None or (action == "finish" and requirement_id is not None) or (action == "evidence" and not photos):
         fail(422, "ASSEMBLY_COMMAND_INVALID")
     return perform(db, unit_id, task_id, actor, request_key=request_key, action=action,
-                   requirement_id=requirement_id, quantity=quantity, photos=read_photos(photos or []))
+                   requirement_id=requirement_id, quantity=quantity, photos=read_photos(photos or []), photo_id=photo_id)
 
 
 @router.get("/devices/{unit_id}/tasks/{task_id}/commands/{request_key}", response_model=Receipt)

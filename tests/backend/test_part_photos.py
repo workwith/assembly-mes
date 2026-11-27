@@ -3,11 +3,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.modules.assembly.service import storage
 from test_assembly import ASSEMBLY, make_photo, require, send
 from test_production import HEADER, ORDERS, ROOT, act, admin, login, new_order, sources  # noqa: F401
 
 
-def test_frozen_position_photo_requires_evidence_after_last_install(admin, sources):
+def test_frozen_position_photo_requires_evidence_after_last_install(admin, sources, monkeypatch):
     source = sources[0]
     origin = f"/api/v1/routing/routes/{source['route_id']}"
     draft = require(admin.post(f"{origin}/revise"), 200)
@@ -62,4 +63,41 @@ def test_frozen_position_photo_requires_evidence_after_last_install(admin, sourc
         assert len(scoped) == 2
         assert worker.get(scoped[-1]["url"]).status_code == 200
         assert worker.get(scoped[-1]["url"].replace(f"/devices/{detail['id']}/", f"/devices/{other['id']}/")).status_code == 404
+        original = scoped[-1]
+        key = str(uuid4())
+        removed = require(send(worker, path, "remove_photo", key=key, photo_id=original["id"]), 200)
+        assert removed["position_key"] == "A/SEAL"
+        assert require(send(worker, path, "remove_photo", key=key, photo_id=original["id"]), 200) == removed
+        assert require(send(worker, path, "remove_photo", photo_id=original["id"]), 409)["detail"]["code"] == "ASSEMBLY_PHOTO_CHANGED"
+        assert worker.get(original["url"]).status_code == 200
+        assert not require(worker.get(path), 200)["can_finish"]
+        assert require(send(worker, path, "finish"), 409)["detail"]["code"] == "ASSEMBLY_PART_PHOTOS_REQUIRED"
+        require(send(worker, path, "evidence", requirement_id=target, photos=[make_photo("purple")]), 200)
         assert require(send(worker, path, "finish"), 200)["result_status"] == "completed"
+        saved = require(worker.get(path), 200)
+        active_part = next(photo for photo in reversed(saved["photos"]) if photo["requirement_id"] == target)
+        whole = next(photo for photo in saved["photos"] if photo["requirement_id"] is None)
+        assert saved["can_change_photos"]
+        assert require(send(worker, path, "remove_photo", photo_id=whole["id"]), 409)["detail"]["code"] == "ASSEMBLY_TASK_STATE"
+        require(send(admin, path, "replace_photo", photo_id=whole["id"], photos=[make_photo("orange")]), 403)
+
+        def fail_upload(*args):
+            raise storage.StorageUnavailable
+
+        with monkeypatch.context() as patch:
+            patch.setattr(storage, "put", fail_upload)
+            require(send(worker, path, "replace_photo", photo_id=whole["id"], photos=[make_photo("orange")]), 503)
+        assert require(worker.get(path), 200)["photos"] == saved["photos"]
+        for photo, color in ((whole, "orange"), (active_part, "yellow")):
+            key = str(uuid4())
+            replacement = require(send(worker, path, "replace_photo", key=key, photo_id=photo["id"], photos=[make_photo(color)]), 200)
+            assert require(worker.get(f"{path}/commands/{key}"), 200) == replacement
+            assert require(send(worker, path, "replace_photo", key=key, photo_id=photo["id"], photos=[make_photo(color)]), 200) == replacement
+            assert replacement["result_status"] == "completed"
+            assert worker.get(photo["url"]).status_code == 200
+        current = require(worker.get(path), 200)
+        assert current["task"]["status"] == "completed"
+        assert current["operation_photo_count"] == saved["operation_photo_count"]
+        assert current["parts"][0]["has_completion_photo"]
+        assert current["parts"][0]["task"]["installed"] == "10"
+        assert {whole["id"], active_part["id"]}.isdisjoint(photo["id"] for photo in current["photos"])

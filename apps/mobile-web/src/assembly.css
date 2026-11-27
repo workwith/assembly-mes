@@ -115,3 +115,9 @@
   .part-reference { gap: var(--mes-space-2); }
   .assembly-screen .assembly-actions { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
 }
+.saved-photo { display: grid; align-content: start; }
+.saved-photo .text-control { text-align: center; }
+.photo-retake { position: relative; cursor: pointer; }
+.photo-retake:focus-within { outline: 2px solid currentColor; }
+.photo-retake input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.photo-retake:has(input:disabled) { opacity: .5; cursor: default; }

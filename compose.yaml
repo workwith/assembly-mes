@@ -61,6 +61,8 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
+      args:
+        VITE_MES_LAN_BIND: ${MES_LAN_BIND:-}
     depends_on:
       api:
         condition: service_healthy

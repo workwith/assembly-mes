@@ -73,6 +73,7 @@ const messages: Record<string, string> = {
   ASSEMBLY_PHOTO_INVALID: '请选择有效的 JPEG、PNG 或 WebP 照片。',
   ASSEMBLY_PHOTO_LIMIT: '每次最多 8 张，每张最大 4 MiB。每个安装位置及工序整体各最多 64 张。',
   ASSEMBLY_PHOTO_DUPLICATE: '检测到重复照片，请重新拍摄。',
+  ASSEMBLY_PHOTO_CHANGED: '这张照片已被撤下或更换，请查看最新照片。',
   ASSEMBLY_STORAGE_UNAVAILABLE: '照片存储暂不可用，请先核对提交结果。',
   ASSEMBLY_KEY_CONFLICT: '该提交编号已用于不同内容，请核对提交记录。',
   ASSEMBLY_ALLOCATION_INVALID: '分配量必须为正且不能超过尚未分配的新增需求。',

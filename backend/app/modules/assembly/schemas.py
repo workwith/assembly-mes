@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.modules.production.schemas import Input, PositiveId, Quantity, Reason, RequirementView, TaskState, TaskView, UnitView
 
-Action = Literal["install", "evidence", "finish"]
+Action = Literal["install", "evidence", "finish", "remove_photo", "replace_photo"]
 
 
 class AllocationInput(Input):
@@ -66,13 +66,14 @@ class AssemblyTaskView(TaskListItem):
     photos: list[PhotoView]
     operation_photo_count: int
     can_finish: bool
+    can_change_photos: bool
 
 
 class Receipt(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     request_key: UUID
-    kind: Literal["install", "evidence", "finish", "inspect"]
+    kind: Literal["install", "evidence", "finish", "inspect", "remove_photo", "replace_photo"]
     task_id: int
     unit_id: int
     requirement_id: int | None

@@ -1081,6 +1081,8 @@ export interface components {
             operation_photo_count: number;
             /** Can Finish */
             can_finish: boolean;
+            /** Can Change Photos */
+            can_change_photos: boolean;
         };
         /** AssetResult */
         AssetResult: {
@@ -1137,13 +1139,15 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "install" | "evidence" | "finish";
+            action: "install" | "evidence" | "finish" | "remove_photo" | "replace_photo";
             /** Requirement Id */
             requirement_id?: number | null;
             /** Quantity */
             quantity?: number | string | null;
             /** Photos */
             photos?: string[] | null;
+            /** Photo Id */
+            photo_id?: number | null;
         };
         /** Body_import_version_api_v1_bom_versions_import_post */
         Body_import_version_api_v1_bom_versions_import_post: {
@@ -2019,7 +2023,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "install" | "evidence" | "finish" | "inspect";
+            kind: "install" | "evidence" | "finish" | "inspect" | "remove_photo" | "replace_photo";
             /** Task Id */
             task_id: number;
             /** Unit Id */

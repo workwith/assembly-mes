@@ -24,6 +24,12 @@ test('工作台以 API 数据呈现，页面搜索和浏览器历史可导航', 
   await expect(page.getByRole('navigation', { name: '面包屑' })).toContainText('人员管理')
   await page.goBack()
   await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await page.getByRole('button', { name: '移动工作台', exact: true }).click()
+  const mobile = page.getByRole('dialog', { name: '移动工作台' })
+  const qr = mobile.getByRole('img', { name: '移动工作台访问二维码' })
+  await expect(qr.or(mobile.getByText('请用手机可访问的局域网地址打开管理后台，再生成二维码。'))).toBeVisible()
+  await expect(mobile.getByRole('link')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
 })
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

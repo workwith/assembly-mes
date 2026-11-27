@@ -18,7 +18,7 @@ from app.modules.identity.security import fail
 from app.modules.production.models import ExecutionMaterial, ExecutionTask, ProductionUnit, UnitMaterialRequirement, WorkOrder
 from app.modules.production.service import unit_requirements, unit_tasks, unit_views
 
-from .models import AssemblyAllocation, AssemblyPhoto, AssemblyRecord
+from .models import AssemblyAllocation, AssemblyPhoto, AssemblyPhotoChange, AssemblyRecord
 from .schemas import AssemblyTaskView, DependencyView, PartView, PhotoView, Receipt, TaskListItem, Totals
 
 ZERO = Decimal(0)
@@ -92,7 +92,9 @@ def frozen_gaps(requirements):
 def photo_rows(db: Session, task_id: int):
     return list(db.execute(select(AssemblyPhoto, AssemblyRecord.requirement_id)
                            .join(AssemblyRecord, AssemblyRecord.id == AssemblyPhoto.record_id)
-                           .where(AssemblyRecord.task_id == task_id).order_by(AssemblyPhoto.id)))
+                           .outerjoin(AssemblyPhotoChange, AssemblyPhotoChange.photo_id == AssemblyPhoto.id)
+                           .where(AssemblyRecord.task_id == task_id, AssemblyPhotoChange.photo_id.is_(None))
+                           .order_by(AssemblyPhoto.id)))
 
 
 def photo_status(db: Session, task, rows):
@@ -165,6 +167,8 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
                   for photo, req in rows]
         return AssemblyTaskView(**selected.model_dump(), parts=parts, unallocated=gaps, photos=photos,
             operation_photo_count=operation_count,
+            can_change_photos=can_execute and (selected.task.status == "completed"
+                              or (selected.can_execute and selected.dependency_ready)),
             can_finish=(selected.can_execute and selected.dependency_ready and not gaps
                         and required_photos <= covered_photos
                         and all(part.task is None or part.task.remaining == ZERO for part in parts)))
@@ -197,8 +201,8 @@ def receipt_query(task_id: int, request_key: UUID):
 
 
 def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key, action, requirement_id,
-            quantity, photos):
-    digest = sha256(json.dumps([action, requirement_id, None, [photo[1] for photo in photos]]).encode()).hexdigest()
+            quantity, photos, photo_id=None):
+    digest = sha256(json.dumps([action, requirement_id, photo_id, [photo[1] for photo in photos]]).encode()).hexdigest()
     unit = db.get(ProductionUnit, unit_id)
     if unit is None:
         fail(404, "UNIT_NOT_FOUND")
@@ -214,15 +218,22 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
         User.id == actor.id, User.active, ~User.must_change_password, UserRole.role_code == "assembler",
     )):
         fail(403, "ASSEMBLY_TASK_FORBIDDEN")
-    if order.status != "issued":
+    completed_replacement = action == "replace_photo" and task.status == "completed"
+    if not completed_replacement and order.status != "issued":
         fail(409, "ASSEMBLY_ORDER_NOT_ACTIVE")
-    if task.status not in ACTIVE:
+    if not completed_replacement and task.status not in ACTIVE:
         fail(409, "ASSEMBLY_TASK_STATE")
     item = next(value for value in unit_tasks(db, unit.id) if value.id == task.id)
     if item.predecessor_ids and db.scalar(select(ExecutionTask.id).where(
             ExecutionTask.id.in_(item.predecessor_ids), ExecutionTask.status != "completed").limit(1)):
         fail(409, "ASSEMBLY_DEPENDENCY")
-    existing = photo_rows(db, task_id) if photos or action == "finish" else []
+    existing = photo_rows(db, task_id) if photos or action == "finish" or photo_id is not None else []
+    if photo_id is not None:
+        original = next((row for row in existing if row[0].id == photo_id), None)
+        if original is None:
+            fail(409, "ASSEMBLY_PHOTO_CHANGED")
+        requirement_id = original[1]
+        existing.remove(original)
     if photos:
         hashes = [photo.sha256 for photo, _ in existing] + [photo[1] for photo in photos]
         if len(set(hashes)) != len(hashes):
@@ -230,7 +241,7 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
         if sum(target == requirement_id for _, target in existing) + len(photos) > 64:
             fail(422, "ASSEMBLY_PHOTO_LIMIT")
     requirement = None
-    outcome = "in_progress"
+    outcome = task.status if photo_id is not None else "in_progress"
     with localcontext() as ctx:
         ctx.prec = 1800
         if action in {"install", "finish"} or requirement_id is not None:
@@ -280,14 +291,19 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
             storage.put(key, content, content_type)
             db.add(AssemblyPhoto(record_id=record.id, object_key=key, sha256=photo_hash,
                 filename=f"assembly-{photo_hash[:12]}.{content_type.split('/')[1]}", content_type=content_type, size=len(content)))
-        task.status = outcome
+        if photo_id is not None:
+            db.add(AssemblyPhotoChange(photo_id=photo_id, record_id=record.id))
+        else:
+            task.status = outcome
         db.flush()
-        open_task = db.scalar(select(ExecutionTask.id).where(
-            ExecutionTask.unit_id == unit_id, ExecutionTask.status != "completed").limit(1))
-        unit.assembly_status = "in_progress" if open_task else "completed"
+        if photo_id is None:
+            open_task = db.scalar(select(ExecutionTask.id).where(
+                ExecutionTask.unit_id == unit_id, ExecutionTask.status != "completed").limit(1))
+            unit.assembly_status = "in_progress" if open_task else "completed"
         log_event(db, actor.id, f"assembly.{action}", "execution_task", task_id, record_id=record.id,
             unit_id=unit_id, position=record.position_key, quantity=str(quantity) if quantity is not None else None,
-            execution_round=record.execution_round, photo_count=len(photos), status=outcome)
+              execution_round=record.execution_round, photo_count=len(photos), status=outcome,
+              **({"previous_photo_id": photo_id} if photo_id is not None else {}))
         db.flush()
     except (BotoCoreError, ClientError, storage.StorageUnavailable):
         storage.remove(uploaded)

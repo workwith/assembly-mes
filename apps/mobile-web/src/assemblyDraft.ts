@@ -8,6 +8,7 @@ export type Draft = {
   photos: File[]
   requirement?: number
   evidenceFor?: number
+  photoId?: number
   attempted: boolean
 }
 export type DraftInput = Pick<Draft, 'quantity' | 'photos'>

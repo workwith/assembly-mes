@@ -31,6 +31,8 @@ export const auditLabels: Record<string, string> = {
   'production.config_requested': '申请设备配置变更',
   'assembly.install': '确认零件安装',
   'assembly.evidence': '提交工序照片',
+  'assembly.remove_photo': '撤下装配照片',
+  'assembly.replace_photo': '更换装配照片',
   'assembly.finish': '确认工序装配',
   'assembly.inspect': '工序质检通过（历史）',
   'assembly.role_converted': '旧质检角色迁移至装配员',

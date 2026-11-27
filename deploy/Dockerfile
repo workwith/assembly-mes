@@ -8,6 +8,7 @@ COPY packages/shared-types/package.json packages/shared-types/
 RUN npm ci
 COPY apps apps
 COPY packages packages
+ARG VITE_MES_LAN_BIND
 RUN npm run build
 
 FROM nginx:1.28-alpine

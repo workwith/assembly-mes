@@ -2,6 +2,7 @@
 import { Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
 import { api, errorMessage } from '@mes/api-client'
 import type { ElInput } from 'element-plus'
+import { QrcodeCanvas } from 'qrcode.vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useAuth } from './auth'
 import Personnel from './Personnel.vue'
@@ -22,6 +23,18 @@ const password = ref('')
 const newPassword = ref('')
 const pageSearch = ref('')
 const searchOpen = ref(false)
+const mobileQrOpen = ref(false)
+const mobileUrl = computed(() => {
+  const url = new URL('/mobile/', window.location.origin)
+  const loopback = /^(?:localhost\.?|127\..+|\[::1\])$/
+  if (loopback.test(url.hostname)) {
+    const lanHost = import.meta.env.VITE_MES_LAN_BIND
+    if (!lanHost || ['0.0.0.0', '::', '[::]'].includes(lanHost)) return ''
+    url.hostname = lanHost.includes(':') && !lanHost.startsWith('[') ? `[${lanHost}]` : lanHost
+    if (loopback.test(url.hostname)) return ''
+  }
+  return url.href
+})
 const searchInput = ref<InstanceType<typeof ElInput>>()
 const links = [
   { id: 'workbench', label: '工作台', icon: Grid },
@@ -144,7 +157,7 @@ function submit() {
           <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
         </button>
       </nav>
-      <a class="mobile-link" href="/mobile/">移动工作台 ↗</a>
+      <button type="button" class="mobile-link" aria-haspopup="dialog" @click="mobileQrOpen = true">移动工作台</button>
     </aside>
     <div class="workspace-body">
       <header class="topbar">
@@ -178,6 +191,11 @@ function submit() {
         </button>
         <p v-if="!matches.length" role="status">没有匹配的页面。</p>
       </div>
+    </el-dialog>
+    <el-dialog v-model="mobileQrOpen" title="移动工作台" class="mobile-qr-dialog">
+      <QrcodeCanvas v-if="mobileUrl" class="mobile-access-qr" :value="mobileUrl" :size="224" :margin="4"
+        role="img" aria-label="移动工作台访问二维码" />
+      <p v-else>请用手机可访问的局域网地址打开管理后台，再生成二维码。</p>
     </el-dialog>
   </div>
   <div v-else class="app-loading" role="status"><el-skeleton :rows="3" animated /><span class="sr-only">正在检查登录状态</span></div>

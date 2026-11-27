@@ -40,7 +40,8 @@ class AssemblyRecord(Base):
         CheckConstraint(
             "(kind = 'install' AND quantity > 0 AND quantity < 'Infinity'::numeric AND quantity IS NOT NULL "
             "AND requirement_id IS NOT NULL AND position_key IS NOT NULL) OR "
-            "(kind = 'evidence' AND quantity IS NULL AND (requirement_id IS NULL) = (position_key IS NULL)) OR "
+            "(kind IN ('evidence','remove_photo','replace_photo') AND quantity IS NULL "
+            "AND (requirement_id IS NULL) = (position_key IS NULL)) OR "
             "(kind IN ('finish','inspect') AND quantity IS NULL AND requirement_id IS NULL AND position_key IS NULL)",
             name="ck_assembly_record_kind",
         ),
@@ -75,3 +76,10 @@ class AssemblyPhoto(Base):
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(60))
     size: Mapped[int]
+
+
+class AssemblyPhotoChange(Base):
+    __tablename__ = "assembly_photo_change"
+
+    photo_id: Mapped[int] = mapped_column(ForeignKey("assembly_photo.id"), primary_key=True)
+    record_id: Mapped[int] = mapped_column(ForeignKey("assembly_record.id"), unique=True)

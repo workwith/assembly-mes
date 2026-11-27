@@ -139,6 +139,10 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await guidance.click()
     await expect(page.getByRole('button', { name: '查看工序图 1' })).toBeVisible()
     const usage = page.getByRole('region', { name: '工序用料' })
+    const operationPhotos = page.getByRole('heading', { name: '工序整体照片' })
+    const finish = page.getByRole('button', { name: '完成工序' })
+    await expect(operationPhotos).toHaveCount(0)
+    await expect(finish).toBeDisabled()
     await expect(usage.getByRole('heading', { level: 3 })).toHaveCount(2)
     const partButton = usage.getByRole('button', { name: /需装 1/ })
     await expect(partButton).toContainText('已装 0 · 剩余 1')
@@ -159,6 +163,8 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await page.getByRole('button', { name: new RegExp(node.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
     await expect(page.getByRole('region', { name: '零件详情' }).getByText(node.material_grade, { exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: '零件详情' }).getByText('关键零件', { exact: true })).toBeVisible()
+    await expect(operationPhotos).toHaveCount(0)
+    await expect(finish).toHaveCount(0)
     await expect(page.getByRole('row', { name: /整张工单/ })).toContainText(String(expected * 10 + 1))
     for (const width of [320, 390, 430]) {
       await page.setViewportSize({ width, height: 844 })
@@ -180,7 +186,6 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await expect(page.getByText('安装已保存，数量 1')).toBeVisible()
     await expect(page.getByText('本工序此零件已装齐')).toBeVisible()
     await expect(page.getByRole('button', { name: '确认安装' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '完成工序' })).toBeDisabled()
     await expect(page.getByText('本工序此零件已装齐 · 待拍照')).toBeVisible()
 
     async function createPhoto(color: string) { return page.evaluate(color => {
@@ -199,7 +204,11 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toBeVisible()
     await page.getByRole('button', { name: /工序用料/ }).click()
     await expect(partButton).toContainText('1 张待上传照片')
+    await expect(operationPhotos).toHaveCount(0)
+    await expect(finish).toBeDisabled()
     await usage.getByRole('button', { name: /参考/ }).click()
+    await expect(operationPhotos).toHaveCount(0)
+    await expect(page.getByLabel('拍照或选择照片')).toHaveCount(0)
     await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toHaveCount(0)
     await page.getByRole('button', { name: /工序用料/ }).click()
     await partButton.click()
@@ -238,21 +247,44 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await expect(partButton).toContainText('已装齐 · 已拍照')
     await partButton.click()
     await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toBeVisible()
+    await page.getByRole('button', { name: '删除照片 1' }).click()
+    await page.getByRole('button', { name: '删除', exact: true }).click()
+    await expect(page.getByText('照片已删除', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toHaveCount(0)
+    await expect(page.getByText('本工序此零件已装齐 · 待拍照')).toBeVisible()
+    await page.getByLabel('拍照或选择照片').setInputFiles({
+      name: 'retaken-part.png', mimeType: 'image/png', buffer: Buffer.from(await createPhoto('#547cb4'), 'base64'),
+    })
+    await page.getByRole('button', { name: '保存零件照片' }).click()
+    await expect(partButton).toContainText('已装齐 · 已拍照')
+    await partButton.click()
     await page.getByRole('button', { name: /工序用料/ }).click()
     await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toHaveCount(0)
-    await page.getByRole('button', { name: '完成工序' }).click()
-    await expect(page.getByRole('alert')).toContainText('照片数量不足')
+    await expect(operationPhotos).toBeVisible()
+    await expect(finish).toBeDisabled()
     await page.getByLabel('拍照或选择照片').setInputFiles({
       name: 'whole-operation.png', mimeType: 'image/png', buffer: Buffer.from(await createPhoto('#b45855'), 'base64'),
     })
     await page.getByRole('button', { name: '完成工序' }).click()
     await expect(page.getByText('工序已完成', { exact: true })).toBeVisible()
+    await expect(operationPhotos).toBeVisible()
+    await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '删除照片 1' })).toHaveCount(0)
+    await page.getByLabel('重拍照片 1').setInputFiles({
+      name: 'retaken-operation.png', mimeType: 'image/png', buffer: Buffer.from(await createPhoto('#d95c26'), 'base64'),
+    })
+    await expect(page.getByText('新照片已保存', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('当前设备和工序').getByText('已完成', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '下一道工序' }).click()
     await expect(page.getByRole('heading', { name: '后续装配' })).toBeVisible()
     await page.getByRole('button', { name: /剩余/ }).click()
     const secondDevice = await page.request.get(`${assembly}/devices/resolve?identifier=${units[1].qr_id}`)
     expect(secondDevice.status()).toBe(200)
     await page.getByLabel('本次安装数量').fill(String(expected - 1))
+    await page.getByLabel('拍照或选择照片').setInputFiles({
+      name: 'optional-part.png', mimeType: 'image/png', buffer: Buffer.from(await createPhoto('#7656a2'), 'base64'),
+    })
+    await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toBeVisible()
     await page.getByRole('button', { name: '确认安装' }).click()
     await expect(page.getByText(`安装已保存，数量 ${expected - 1}`)).toBeVisible()
     const result = await Promise.all([1, 2].map(() => page.request.post(
@@ -264,7 +296,8 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await page.getByRole('button', { name: '返回工作台' }).click()
     await page.getByRole('button', { name: '继续上次任务' }).click()
     await page.getByRole('button', { name: /工序用料/ }).click()
-    await expect(page.getByRole('button', { name: /拍照可选/ })).toBeVisible()
+    await expect(operationPhotos).toBeVisible()
+    await expect(finish).toBeDisabled()
     await page.getByLabel('拍照或选择照片').setInputFiles({
       name: 'finished.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
     })

@@ -86,8 +86,10 @@ select:disabled, input:disabled { cursor: not-allowed; }
 .sidebar nav button:hover { background: #20334e; color: var(--surface); }
 .sidebar nav button[aria-current] { font-weight: 700; color: var(--surface); background: #2a4165; box-shadow: inset 3px 0 0 #86adff; }
 .sidebar nav .secondary-nav { margin-top: var(--space-3); }
-.mobile-link { margin-top: auto; padding: var(--space-3); border-top: 1px solid #33435b; text-decoration: none; }
+.mobile-link { margin-top: auto; padding: var(--space-3); border: 0; border-top: 1px solid #33435b; background: transparent; text-align: left; cursor: pointer; }
 .mobile-link:hover { color: var(--surface); }
+.mobile-qr-dialog { --el-dialog-width: min(320px, calc(100% - 32px)); }
+.mobile-access-qr { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .workspace-body { min-width: 0; }
 .topbar {
   position: sticky; top: 0; z-index: 9; min-height: var(--topbar-height); background: var(--surface); padding: var(--space-2) var(--space-6);
