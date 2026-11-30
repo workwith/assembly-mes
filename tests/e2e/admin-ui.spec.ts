@@ -9,10 +9,24 @@ test('工作台以 API 数据呈现，页面搜索和浏览器历史可导航', 
   await page.getByLabel('密码', { exact: true }).fill(password)
   const metricResponse = page.waitForResponse(response => response.url().endsWith('/production/overview') && response.ok())
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '生产进度' })).toBeVisible()
   const metrics = await (await metricResponse).json()
   const chart = page.getByRole('article', { name: '工序进度' })
-  await expect(chart.getByRole('listitem').filter({ hasText: '已完成' }).locator('b')).toHaveText(String(metrics.completed_tasks))
+  const counts = new Intl.NumberFormat('zh-CN')
+  const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
+  const tasks = metrics.pending_tasks + metrics.active_tasks + metrics.completed_tasks
+  const units = metrics.pending_units + metrics.active_units + metrics.completed_units
+  const orders = metrics.draft_orders + metrics.issued_orders + metrics.paused_orders + metrics.closed_orders
+  await expect(chart.getByRole('listitem').filter({ hasText: '已完成' }).locator('b')).toHaveText(counts.format(metrics.completed_tasks))
+  await expect(chart.getByText(tasks ? percent.format(metrics.completed_tasks / tasks) : '—', { exact: true })).toBeVisible()
+  await expect(page.getByRole('article', { name: '设备装配' })
+    .getByText(units ? percent.format(metrics.completed_units / units) : '—', { exact: true })).toBeVisible()
+  await expect(page.getByRole('article', { name: '工单状态' }).locator('.dial-content strong')).toHaveText(counts.format(orders))
+  const refreshed = page.waitForResponse(response => response.url().endsWith('/production/overview') && response.ok())
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(refresh).toHaveText('')
+  await refresh.click()
+  await refreshed
   await expect(page.getByRole('region', { name: '问题排期' })).toBeVisible()
   await expect(page.getByRole('region', { name: '最近操作' })).toHaveCount(0)
   await page.getByRole('button', { name: '查找页面' }).click()
@@ -23,13 +37,13 @@ test('工作台以 API 数据呈现，页面搜索和浏览器历史可导航', 
   await expect(page.getByRole('heading', { name: '人员管理' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '面包屑' })).toContainText('人员管理')
   await page.goBack()
-  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '生产进度' })).toBeVisible()
   await page.getByRole('button', { name: '移动工作台', exact: true }).click()
   const mobile = page.getByRole('dialog', { name: '移动工作台' })
   const qr = mobile.getByRole('img', { name: '移动工作台访问二维码' })
   await expect(qr.or(mobile.getByText('请用手机可访问的局域网地址打开管理后台，再生成二维码。'))).toBeVisible()
   await expect(mobile.getByRole('link')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '生产进度', exact: true })).toBeVisible()
 })
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

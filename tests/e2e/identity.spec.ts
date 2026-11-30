@@ -17,7 +17,7 @@ test('管理员创建人员，装配工在手机端改密并登录', async ({ pa
   await page.getByLabel('用户名', { exact: true }).fill(admin)
   await page.getByLabel('密码', { exact: true }).fill(adminPassword)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '生产进度' })).toBeVisible()
   const navigation = page.getByRole('navigation', { name: '后台功能' })
   await navigation.getByRole('button', { name: '人员管理' }).click()
   await expect(page.getByRole('heading', { name: '人员管理' })).toBeVisible()

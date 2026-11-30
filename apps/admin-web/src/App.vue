@@ -191,7 +191,7 @@ function submit() {
       </header>
       <main class="workspace-content">
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
-        <Workbench v-if="currentPage.id === 'workbench'" :name="auth.profile.display_name"
+        <Workbench v-if="currentPage.id === 'workbench'"
           :can-bom="auth.profile.permissions.includes('bom.manage')" :can-produce="auth.profile.permissions.includes('production.manage')" @navigate="navigate" />
         <Personnel v-else-if="currentPage.id === 'personnel'" />
         <BomPanel v-else-if="currentPage.id === 'bom'" />
