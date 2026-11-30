@@ -92,6 +92,13 @@ function reuseUpload(id: number) {
           <el-checkbox v-if="material.purpose === 'install'" v-model="material.photo_required" :disabled="!editable">必须拍照</el-checkbox>
           <el-button v-if="editable" link type="danger" @click="operation.materials?.splice(index, 1)">移除关联</el-button>
         </div>
+        <label v-if="editable" class="route-material-instruction">本零件装配指导
+          <el-input v-model="material.instruction" type="textarea" :rows="2" maxlength="2000"
+            placeholder="选填，例如安装方向、紧固顺序或注意事项" />
+        </label>
+        <div v-else-if="material.instruction" class="route-material-instruction">
+          <strong>本零件装配指导</strong><p>{{ material.instruction }}</p>
+        </div>
       </div>
     </section>
 

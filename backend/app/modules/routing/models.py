@@ -88,6 +88,7 @@ class OperationMaterial(Base):
     quantity: Mapped[Decimal | None] = mapped_column(Numeric)
     critical: Mapped[bool]
     photo_required: Mapped[bool] = mapped_column(server_default=text("false"))
+    instruction: Mapped[str] = mapped_column(Text, server_default=text("''"))
 
 
 class OperationDependency(Base):

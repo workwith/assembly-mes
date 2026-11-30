@@ -1153,6 +1153,8 @@ export interface components {
             can_finish: boolean;
             /** Can Change Photos */
             can_change_photos: boolean;
+            /** Can Add Part Notes */
+            can_add_part_notes: boolean;
         };
         /** AssetResult */
         AssetResult: {
@@ -1218,6 +1220,8 @@ export interface components {
             photos?: string[] | null;
             /** Photo Id */
             photo_id?: number | null;
+            /** Note */
+            note?: string | null;
         };
         /** Body_create_spare_api_v1_warehouse_spares_post */
         Body_create_spare_api_v1_warehouse_spares_post: {
@@ -1617,6 +1621,11 @@ export interface components {
              * @default false
              */
             photo_required: boolean;
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
         };
         /** MaterialLink */
         "MaterialLink-Output": {
@@ -1639,6 +1648,11 @@ export interface components {
              * @default false
              */
             photo_required: boolean;
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
         };
         /** MediaLink */
         MediaLink: {
@@ -2017,6 +2031,20 @@ export interface components {
             completed_units: number;
             progress: components["schemas"]["Progress"];
         };
+        /** PartNote */
+        PartNote: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Author */
+            author: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** PartView */
         PartView: {
             requirement: components["schemas"]["RequirementView"];
@@ -2031,11 +2059,15 @@ export interface components {
             photo_required: boolean;
             /** Has Completion Photo */
             has_completion_photo: boolean;
+            /** Instruction */
+            instruction: string;
             unit: components["schemas"]["Totals"];
             order: components["schemas"]["Totals"];
             task: components["schemas"]["Totals"] | null;
             /** Hierarchy */
             hierarchy: string[];
+            /** Notes */
+            notes: components["schemas"]["PartNote"][];
         };
         /** PhotoView */
         PhotoView: {
@@ -2141,6 +2173,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Note */
+            note: string | null;
         };
         /** RequirementSnapshot */
         RequirementSnapshot: {
@@ -2438,6 +2472,8 @@ export interface components {
             critical: boolean;
             /** Photo Required */
             photo_required: boolean;
+            /** Instruction */
+            instruction: string;
         };
         /** TaskSnapshot */
         TaskSnapshot: {

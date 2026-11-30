@@ -119,7 +119,7 @@ def generate_units(db: Session, order: WorkOrder) -> None:
         allocations = [
             {"unit_id": unit_id, "task_id": task_ids[op.key], "requirement_id": req_ids[link.bom_item_id],
              "purpose": link.purpose, "quantity": link.quantity, "critical": link.critical,
-             "photo_required": link.photo_required}
+             "photo_required": link.photo_required, "instruction": link.instruction}
             for op in route.operations for link in op.materials
         ]
         if edges:

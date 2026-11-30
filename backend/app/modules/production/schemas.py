@@ -124,6 +124,7 @@ class TaskMaterialView(BaseModel):
     quantity: Decimal | None
     critical: bool
     photo_required: bool
+    instruction: str
 
 
 class TaskView(BaseModel):

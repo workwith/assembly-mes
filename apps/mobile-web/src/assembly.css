@@ -89,10 +89,6 @@
 .quantity-box label { font-weight: 650; }
 .assembly-screen .quantity-input input { background: var(--mes-subtle); border-color: var(--mes-border); }
 .assembly-screen .quantity-input button { color: var(--mes-blue-pressed); border-color: var(--mes-border); background: var(--mes-blue-soft); }
-.assembly-screen .capture-control {
-  min-height: var(--mes-target-touch); color: var(--mes-blue-pressed); border-color: var(--mes-focus);
-  background: var(--mes-blue-soft); border-radius: var(--mes-radius-control);
-}
 .evidence-count { color: var(--mes-muted); font-size: .88rem; }
 .assembly-screen .assembly-alert { margin-block: var(--assembly-gap); border-inline-start: 3px solid var(--mes-border); }
 .assembly-screen .assembly-alert.success { border-inline-start-color: var(--mes-positive); background: var(--mes-positive-soft); }
@@ -115,9 +111,65 @@
   .part-reference { gap: var(--mes-space-2); }
   .assembly-screen .assembly-actions { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
 }
-.saved-photo { display: grid; align-content: start; }
-.saved-photo .text-control { text-align: center; }
-.photo-retake { position: relative; cursor: pointer; }
-.photo-retake:focus-within { outline: 2px solid currentColor; }
-.photo-retake input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.photo-retake:has(input:disabled) { opacity: .5; cursor: default; }
+.part-work-instruction {
+  padding: .7rem .8rem;
+  border-inline-start: 3px solid var(--mes-blue);
+  border-radius: 6px;
+  color: var(--mes-text);
+  background: var(--mes-blue-soft);
+}
+.part-work-instruction h3 { margin: 0; color: var(--mes-blue-pressed); font-size: .96rem; }
+.part-work-instruction p { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assembly-photo-strip { gap: .7rem; }
+.assembly-photo-tile { position: relative; width: 78px; height: 78px; }
+.assembly-screen .assembly-photo-strip img { width: 76px; height: 76px; }
+.assembly-photo-strip + .part-notes { margin-top: var(--mes-space-3); }
+.photo-add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  border: 1px dashed var(--mes-focus);
+  border-radius: 8px;
+  background: var(--mes-blue-soft);
+  color: var(--mes-blue-pressed);
+  font-size: 24px;
+  cursor: pointer;
+}
+.photo-add:focus-within, .photo-retake:focus-within { outline: 2px solid var(--mes-focus); outline-offset: 2px; }
+.photo-add input, .photo-retake input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photo-add:has(input:disabled), .photo-retake:has(input:disabled) { opacity: .5; cursor: default; }
+.assembly-screen .assembly-photo-strip .photo-remove, .photo-retake {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #172f50e8;
+  color: white;
+  font-size: 17px;
+  cursor: pointer;
+}
+.assembly-photo-strip .photo-remove { inset: -4px -4px auto auto; }
+.photo-retake { inset: auto auto -4px -4px; }
+.assembly-photo-strip .photo-remove:disabled { opacity: .5; }
+.part-notes { display: grid; gap: var(--mes-space-2); min-width: 0; }
+.part-notes h3 { margin: 0; font-size: 1rem; }
+.part-notes textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding: .6rem;
+  resize: vertical;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--mobile-border);
+  border-radius: 8px;
+}
+.part-notes ul { display: grid; gap: var(--mes-space-2); margin: 0; padding: 0; list-style: none; }
+.part-notes li { padding: .65rem; background: var(--mes-subtle); border-radius: 8px; }
+.part-notes small { color: var(--mes-muted); }
+.part-notes p { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

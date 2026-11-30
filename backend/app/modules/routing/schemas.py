@@ -39,6 +39,7 @@ class MaterialLink(Input):
     quantity: Annotated[Decimal, Field(gt=0, max_digits=1600, decimal_places=384)] | None = None
     critical: bool = False
     photo_required: bool = False
+    instruction: Annotated[str, StringConstraints(max_length=2000)] = ""
 
 
 class MediaLink(Input):

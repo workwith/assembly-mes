@@ -261,6 +261,7 @@ function linkNodes(selected: BomNode[]) {
     quantity: previouslyAllocated.has(node.id) ? null : node.unit_quantity,
     critical: false,
     photo_required: false,
+    instruction: '',
   })))
   pickerMode.value = null
   error.value = ''

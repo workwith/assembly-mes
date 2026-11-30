@@ -19,7 +19,7 @@ from app.modules.production.models import ExecutionMaterial, ExecutionTask, Prod
 from app.modules.production.service import unit_requirements, unit_tasks, unit_views
 
 from .models import AssemblyAllocation, AssemblyPhoto, AssemblyPhotoChange, AssemblyRecord
-from .schemas import AssemblyTaskView, DependencyView, PartView, PhotoView, Receipt, TaskListItem, Totals
+from .schemas import AssemblyTaskView, DependencyView, PartNote, PartView, PhotoView, Receipt, TaskListItem, Totals
 
 ZERO = Decimal(0)
 ACTIVE = {"pending", "in_progress"}
@@ -125,6 +125,15 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
     requirements_by_bom = {value.bom_item_id: value for value in requirements}
     rows = photo_rows(db, task_id)
     required_photos, covered_photos, operation_count = photo_status(db, selected.task, rows)
+    notes = defaultdict(list)
+    for position, record_id, text, created_at, author in db.execute(select(
+            AssemblyRecord.requirement_id, AssemblyRecord.id, AssemblyRecord.note,
+            AssemblyRecord.created_at, User.display_name)
+            .join(User, User.id == AssemblyRecord.actor_id)
+            .where(AssemblyRecord.task_id == task_id, AssemblyRecord.kind == "evidence",
+                   AssemblyRecord.requirement_id.is_not(None), AssemblyRecord.note.is_not(None))
+            .order_by(AssemblyRecord.id.desc())):
+        notes[position].append(PartNote(id=record_id, text=text, author=author, created_at=created_at))
     with localcontext() as ctx:
         ctx.prec = 1800
         amounts = allocations(db, unit.id)
@@ -132,10 +141,11 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
         finished_by_requirement = defaultdict(Decimal)
         for (_, requirement_id), quantity in installed.items():
             finished_by_requirement[requirement_id] += quantity
-        links = {item.requirement_id: (item.purpose, item.critical) for item in selected.task.materials}
+        links = {item.requirement_id: (item.purpose, item.critical, item.instruction) for item in selected.task.materials}
         for (task, requirement_id), quantity in amounts.items():
             if task == task_id and quantity > ZERO:
-                links[requirement_id] = ("install", links.get(requirement_id, ("install", False))[1])
+                _, critical, instruction = links.get(requirement_id, ("install", False, ""))
+                links[requirement_id] = ("install", critical, instruction)
         relevant = [row for row in requirements if row.id in links]
         bom_ids = [row.bom_item_id for row in relevant]
         all_units = select(ProductionUnit.id).where(ProductionUnit.work_order_id == order.id)
@@ -155,20 +165,21 @@ def get_task_view(db: Session, order: WorkOrder, unit: ProductionUnit, task_id: 
             while position.snapshot.parent_bom_item_id in requirements_by_bom:
                 position = requirements_by_bom[position.snapshot.parent_bom_item_id]
                 hierarchy.append(position.snapshot.name)
-            purpose, critical = links[row.id]
+            purpose, critical, instruction = links[row.id]
             parts.append(PartView(requirement=row, purpose=purpose, critical=critical,
-                photo_required=row.id in required_photos, has_completion_photo=row.id in covered_photos,
+                photo_required=row.id in required_photos, has_completion_photo=row.id in covered_photos, instruction=instruction,
                 unit=totals(row.effective_quantity, finished_by_requirement[row.id]),
                 order=totals(order_required[row.bom_item_id], order_installed.get(row.bom_item_id, ZERO)),
                 task=totals(amounts[task_id, row.id], installed.get((task_id, row.id), ZERO)) if purpose == "install" else None,
-                hierarchy=list(reversed(hierarchy))))
+                hierarchy=list(reversed(hierarchy)), notes=notes[row.id]))
         gaps = frozen_gaps(requirements)
         photos = [PhotoView(id=photo.id, requirement_id=req, url=f"/api/v1/assembly/devices/{unit.id}/tasks/{task_id}/photos/{photo.id}")
                   for photo, req in rows]
+        can_change_evidence = can_execute and (selected.task.status == "completed"
+                                               or (selected.can_execute and selected.dependency_ready))
         return AssemblyTaskView(**selected.model_dump(), parts=parts, unallocated=gaps, photos=photos,
             operation_photo_count=operation_count,
-            can_change_photos=can_execute and (selected.task.status == "completed"
-                              or (selected.can_execute and selected.dependency_ready)),
+            can_change_photos=can_change_evidence, can_add_part_notes=can_change_evidence,
             can_finish=(selected.can_execute and selected.dependency_ready and not gaps
                         and required_photos <= covered_photos
                         and all(part.task is None or part.task.remaining == ZERO for part in parts)))
@@ -201,8 +212,11 @@ def receipt_query(task_id: int, request_key: UUID):
 
 
 def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key, action, requirement_id,
-            quantity, photos, photo_id=None):
-    digest = sha256(json.dumps([action, requirement_id, photo_id, [photo[1] for photo in photos]]).encode()).hexdigest()
+            quantity, photos, photo_id=None, note: str | None = None):
+    fingerprint_fields = [action, requirement_id, photo_id, [photo[1] for photo in photos]]
+    if note is not None:
+        fingerprint_fields.append(note)
+    digest = sha256(json.dumps(fingerprint_fields).encode()).hexdigest()
     unit = db.get(ProductionUnit, unit_id)
     if unit is None:
         fail(404, "UNIT_NOT_FOUND")
@@ -218,10 +232,12 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
         User.id == actor.id, User.active, ~User.must_change_password, UserRole.role_code == "assembler",
     )):
         fail(403, "ASSEMBLY_TASK_FORBIDDEN")
-    completed_replacement = action == "replace_photo" and task.status == "completed"
-    if not completed_replacement and order.status != "issued":
+    completed_evidence = task.status == "completed" and (
+        action == "replace_photo" or (action == "evidence" and note is not None and not photos)
+    )
+    if not completed_evidence and order.status != "issued":
         fail(409, "ASSEMBLY_ORDER_NOT_ACTIVE")
-    if not completed_replacement and task.status not in ACTIVE:
+    if not completed_evidence and task.status not in ACTIVE:
         fail(409, "ASSEMBLY_TASK_STATE")
     item = next(value for value in unit_tasks(db, unit.id) if value.id == task.id)
     if item.predecessor_ids and db.scalar(select(ExecutionTask.id).where(
@@ -241,7 +257,8 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
         if sum(target == requirement_id for _, target in existing) + len(photos) > 64:
             fail(422, "ASSEMBLY_PHOTO_LIMIT")
     requirement = None
-    outcome = task.status if photo_id is not None else "in_progress"
+    preserve_status = photo_id is not None or completed_evidence
+    outcome = task.status if preserve_status else "in_progress"
     with localcontext() as ctx:
         ctx.prec = 1800
         if action in {"install", "finish"} or requirement_id is not None:
@@ -278,7 +295,7 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
 
     record = AssemblyRecord(unit_id=unit_id, task_id=task_id, requirement_id=requirement_id,
         position_key=requirement.position_key if requirement else None, kind=action, request_key=request_key,
-        fingerprint=digest, quantity=quantity, actor_id=actor.id, execution_round=1, result_status=outcome)
+        fingerprint=digest, quantity=quantity, actor_id=actor.id, execution_round=1, result_status=outcome, note=note)
     uploaded = []
     try:
         db.add(record)
@@ -293,16 +310,17 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
                 filename=f"assembly-{photo_hash[:12]}.{content_type.split('/')[1]}", content_type=content_type, size=len(content)))
         if photo_id is not None:
             db.add(AssemblyPhotoChange(photo_id=photo_id, record_id=record.id))
-        else:
+        if not preserve_status:
             task.status = outcome
         db.flush()
-        if photo_id is None:
+        if not preserve_status:
             open_task = db.scalar(select(ExecutionTask.id).where(
                 ExecutionTask.unit_id == unit_id, ExecutionTask.status != "completed").limit(1))
             unit.assembly_status = "in_progress" if open_task else "completed"
         log_event(db, actor.id, f"assembly.{action}", "execution_task", task_id, record_id=record.id,
             unit_id=unit_id, position=record.position_key, quantity=str(quantity) if quantity is not None else None,
               execution_round=record.execution_round, photo_count=len(photos), status=outcome,
+              **({"has_note": True} if note is not None else {}),
               **({"previous_photo_id": photo_id} if photo_id is not None else {}))
         db.flush()
     except (BotoCoreError, ClientError, storage.StorageUnavailable):

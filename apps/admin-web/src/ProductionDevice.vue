@@ -193,8 +193,8 @@ function submit() {
             <a v-else :href="item.url">{{ item.name }}</a>
           </template>
         </div>
-        <section class="part-trace" aria-label="零件安装状态与照片">
-          <h3>零件安装状态与照片</h3>
+        <section class="part-trace" aria-label="零件安装记录">
+          <h3>零件安装记录</h3>
           <p v-if="traceLoading" role="status">正在读取安装记录…</p>
           <p v-else-if="traceError" class="error" role="alert">{{ traceError }}</p>
           <ul v-else class="issue-list">
@@ -203,11 +203,18 @@ function submit() {
                 <div>{{ part.requirement.position_key }} · {{ part.requirement.snapshot.name || '未填写名称' }}</div>
                 <small>已装 {{ part.task.installed }} / {{ part.task.required }} {{ part.requirement.snapshot.unit }} ·
                   {{ part.has_completion_photo ? '已拍照' : part.photo_required ? '装齐后必拍' : '拍照可选' }}</small>
+                <p v-if="part.instruction" class="bom-instruction">装配指导 · {{ part.instruction }}</p>
                 <div v-if="partPhotos.has(part.requirement.id)" class="production-media">
                   <el-image v-for="(url, index) in partPhotos.get(part.requirement.id)" :key="url"
                     :src="url" :alt="`位置 ${part.requirement.position_key} 安装照片 ${index + 1}`" fit="contain"
                     :preview-src-list="partPhotos.get(part.requirement.id)" :initial-index="index" preview-teleported />
                 </div>
+                <ul v-if="part.notes?.length" class="production-part-notes" aria-label="安装备注">
+                  <li v-for="entry in part.notes" :key="entry.id">
+                    <small>{{ entry.author }} · <time :datetime="entry.created_at">{{ new Date(entry.created_at).toLocaleString('zh-CN') }}</time></small>
+                    <p>{{ entry.text }}</p>
+                  </li>
+                </ul>
               </li>
             </template>
           </ul>

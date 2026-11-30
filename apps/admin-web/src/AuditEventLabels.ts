@@ -30,7 +30,7 @@ export const auditLabels: Record<string, string> = {
   'production.task_assigned': '分配设备工序（历史）',
   'production.config_requested': '申请设备配置变更',
   'assembly.install': '确认零件安装',
-  'assembly.evidence': '提交工序照片',
+  'assembly.evidence': '保存装配照片或备注',
   'assembly.remove_photo': '撤下装配照片',
   'assembly.replace_photo': '更换装配照片',
   'warehouse.category_created': '新增备件分类',

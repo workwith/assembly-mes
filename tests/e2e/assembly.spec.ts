@@ -56,11 +56,13 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
       revision: route.revision, name: route.name, operations: [
         { key: firstKey, code: 'FIRST', name: '预装零件', sequence: 10, instruction: '按装配位置预装并拍照。',
           role_code: 'assembler', photo_required: true, min_photos: 1, quantity_confirmation: true, inspection_required: true,
-          materials: [{ bom_item_id: node.id, purpose: 'install', quantity: '1', critical: true, photo_required: true },
+          materials: [{ bom_item_id: node.id, purpose: 'install', quantity: '1', critical: true, photo_required: true,
+            instruction: '平面朝外，先试装定位。' },
             { bom_item_id: reference.id, purpose: 'reference' }],
           media: [{ source: 'bom', id: nodeMedia[0].id }] },
         { key: randomUUID(), code: 'NEXT', name: '后续装配', sequence: 20, depends_on: [firstKey], role_code: 'assembler',
-          materials: [{ bom_item_id: node.id, purpose: 'install', quantity: String(expected - 1) }] },
+          materials: [{ bom_item_id: node.id, purpose: 'install', quantity: String(expected - 1),
+            instruction: '复核方向后确认余量。' }] },
       ],
     } })
     expect(operations.ok()).toBeTruthy()
@@ -163,6 +165,9 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await page.getByRole('button', { name: new RegExp(node.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
     await expect(page.getByRole('region', { name: '零件详情' }).getByText(node.material_grade, { exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: '零件详情' }).getByText('关键零件', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: '零件详情' }).getByText('平面朝外，先试装定位。', { exact: true })).toBeVisible()
+    await expect(guideText).toBeHidden()
+    await expect(page.getByText('拍照或选择照片', { exact: true })).toHaveCount(0)
     await expect(operationPhotos).toHaveCount(0)
     await expect(finish).toHaveCount(0)
     await expect(page.getByRole('row', { name: /整张工单/ })).toContainText(String(expected * 10 + 1))
@@ -187,6 +192,12 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await expect(page.getByText('本工序此零件已装齐')).toBeVisible()
     await expect(page.getByRole('button', { name: '确认安装' })).toBeDisabled()
     await expect(page.getByText('本工序此零件已装齐 · 待拍照')).toBeVisible()
+    const note = page.getByRole('textbox', { name: '安装备注' })
+    await note.fill('贴合正常，等待补拍。')
+    await page.getByRole('button', { name: '保存安装备注', exact: true }).click()
+    await expect(page.getByText('安装备注已保存', { exact: true })).toBeVisible()
+    await expect(page.getByText('贴合正常，等待补拍。', { exact: true })).toBeVisible()
+    await expect(page.getByText('本工序此零件已装齐 · 待拍照')).toBeVisible()
 
     async function createPhoto(color: string) { return page.evaluate(color => {
       const canvas = document.createElement('canvas')
@@ -198,6 +209,13 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
       return canvas.toDataURL().split(',')[1]
     }, color) }
     const photo = await createPhoto('#228855')
+    await page.getByLabel('拍照或选择照片').setInputFiles({
+      name: 'installed.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+    })
+    await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toBeVisible()
+    await expect(page.locator('.assembly-photo-strip > :last-child')).toHaveClass('photo-add')
+    await page.getByRole('button', { name: '移除待上传照片 1' }).click()
+    await expect(page.getByRole('button', { name: '预览待上传照片 1' })).toHaveCount(0)
     await page.getByLabel('拍照或选择照片').setInputFiles({
       name: 'installed.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
     })
@@ -250,14 +268,16 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await page.getByRole('button', { name: '删除照片 1' }).click()
     await page.getByRole('button', { name: '删除', exact: true }).click()
     await expect(page.getByText('照片已删除', { exact: true })).toBeVisible()
+    await expect(page.getByText('贴合正常，等待补拍。', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toHaveCount(0)
     await expect(page.getByText('本工序此零件已装齐 · 待拍照')).toBeVisible()
     await page.getByLabel('拍照或选择照片').setInputFiles({
       name: 'retaken-part.png', mimeType: 'image/png', buffer: Buffer.from(await createPhoto('#547cb4'), 'base64'),
     })
-    await page.getByRole('button', { name: '保存零件照片' }).click()
-    await expect(partButton).toContainText('已装齐 · 已拍照')
-    await partButton.click()
+    await note.fill('安装位置复核完成。')
+    await page.getByRole('button', { name: '保存照片与备注', exact: true }).click()
+    await expect(page.getByText('照片与备注已保存', { exact: true })).toBeVisible()
+    await expect(page.getByText('本工序此零件已装齐 · 已拍照')).toBeVisible()
     await page.getByRole('button', { name: /工序用料/ }).click()
     await expect(page.getByRole('button', { name: '查看已保存照片 1' })).toHaveCount(0)
     await expect(operationPhotos).toBeVisible()
@@ -278,6 +298,8 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await page.getByRole('button', { name: '下一道工序' }).click()
     await expect(page.getByRole('heading', { name: '后续装配' })).toBeVisible()
     await page.getByRole('button', { name: /剩余/ }).click()
+    await expect(page.getByText('复核方向后确认余量。', { exact: true })).toBeVisible()
+    await expect(page.getByText('平面朝外，先试装定位。', { exact: true })).toHaveCount(0)
     const secondDevice = await page.request.get(`${assembly}/devices/resolve?identifier=${units[1].qr_id}`)
     expect(secondDevice.status()).toBe(200)
     await page.getByLabel('本次安装数量').fill(String(expected - 1))
@@ -315,9 +337,12 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
     await adminPage.goto('/#/production')
     await adminPage.getByRole('row', { name: new RegExp(code) }).getByRole('button', { name: '打开' }).click()
     await adminPage.getByRole('row', { name: new RegExp(`${code}-001`) }).getByRole('button', { name: '查看任务' }).click()
-    const trace = adminPage.getByRole('region', { name: '零件安装状态与照片' })
+    const trace = adminPage.getByRole('region', { name: '零件安装记录' })
     await expect(trace).toContainText('已拍照')
     await expect(trace.getByRole('img', { name: /安装照片 1/ })).toBeVisible()
+    await expect(trace.getByText('贴合正常，等待补拍。', { exact: true })).toBeVisible()
+    await expect(trace.getByText('安装位置复核完成。', { exact: true })).toBeVisible()
+    await trace.screenshot({ path: testInfo.outputPath('admin-part-assembly-notes.png'), animations: 'disabled' })
     await adminPage.close()
     await page.locator('header.mobile-topbar').getByRole('button', { name: '退出登录' }).click()
     await expect(page.getByRole('heading', { name: '移动工作台登录' })).toBeVisible()

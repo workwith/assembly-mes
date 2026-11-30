@@ -23,16 +23,25 @@ class Totals(BaseModel):
     remaining: Decimal
 
 
+class PartNote(BaseModel):
+    id: int
+    text: str
+    author: str
+    created_at: datetime
+
+
 class PartView(BaseModel):
     requirement: RequirementView
     purpose: Literal["install", "reference", "inspect"]
     critical: bool
     photo_required: bool
     has_completion_photo: bool
+    instruction: str
     unit: Totals
     order: Totals
     task: Totals | None
     hierarchy: list[str]
+    notes: list[PartNote]
 
 
 class DependencyView(BaseModel):
@@ -67,6 +76,7 @@ class AssemblyTaskView(TaskListItem):
     operation_photo_count: int
     can_finish: bool
     can_change_photos: bool
+    can_add_part_notes: bool
 
 
 class Receipt(BaseModel):
@@ -83,3 +93,4 @@ class Receipt(BaseModel):
     actor_id: int
     execution_round: int
     created_at: datetime
+    note: str | None

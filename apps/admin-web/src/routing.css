@@ -26,6 +26,8 @@
 .route-material-controls label { font-size: .8rem; }
 .route-material-controls .el-input { width: 108px; }
 .route-material-controls .el-checkbox { margin-right: 0; }
+.route-material-instruction { display: grid; flex: 1 0 100%; min-width: 0; gap: var(--space-1); }
+.route-material-instruction p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .route-picker { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: var(--space-3); }
 .route-picker-tree { border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 45vh; margin-top: var(--space-2); }
 .route-picker-selection { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); }

@@ -9,9 +9,10 @@ export type Draft = {
   requirement?: number
   evidenceFor?: number
   photoId?: number
+  note?: string
   attempted: boolean
 }
-export type DraftInput = Pick<Draft, 'quantity' | 'photos'>
+export type DraftInput = Pick<Draft, 'quantity' | 'photos' | 'note'>
 export type TaskDraft = {
   positions: Record<string, DraftInput>
   requirement?: number

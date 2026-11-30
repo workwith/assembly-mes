@@ -61,6 +61,7 @@ function updateDraft(change: Partial<DraftInput>) {
 }
 const quantity = computed({ get: () => activeDraft.value.quantity, set: value => updateDraft({ quantity: value }) })
 const photos = computed({ get: () => activeDraft.value.photos, set: value => updateDraft({ photos: value }) })
+const note = computed({ get: () => activeDraft.value.note ?? '', set: value => updateDraft({ note: value }) })
 const otherDrafts = computed(() => Object.entries(positions.value)
   .filter(([position, draft]) => position !== activeDraftKey.value && draft.photos.length > 0))
 const partInstalled = computed(() => !!part.value?.task && Number(part.value.task.remaining) <= 0)
@@ -69,16 +70,22 @@ const onOverview = computed(() => requirement.value === undefined)
 const visiblePhotos = computed(() => data.value?.photos.filter(photo =>
   photo.requirement_id === (partPhotoTarget.value ?? null),
 ) ?? [])
+const notes = computed(() => part.value?.notes ?? [])
+const canAddNote = computed(() => data.value?.can_add_part_notes && Number(part.value?.task?.installed) > 0)
 const showEvidence = computed(() => onOverview.value
   ? data.value?.can_finish || data.value?.task.status === 'completed'
   : partPhotoTarget.value !== undefined
-    && ((data.value?.can_execute && data.value.dependency_ready) || visiblePhotos.value.length > 0))
+    && ((data.value?.can_execute && data.value.dependency_ready) || visiblePhotos.value.length > 0
+      || notes.value.length > 0 || canAddNote.value))
 const requiredOperationPhotos = computed(() => Math.max(1, data.value?.task.snapshot.min_photos ?? 0))
 const enoughOperationPhotos = computed(() => visiblePhotos.value.length + photos.value.length >= requiredOperationPhotos.value)
 const tooManyDraftPhotos = computed(() => photos.value.length > 8)
 const missingPhotos = computed(() => data.value?.parts.filter(item => item.photo_required
   && Number(item.task?.remaining) <= 0 && !item.has_completion_photo) ?? [])
 const canSavePhotos = computed(() => partPhotoTarget.value === undefined || Number(part.value?.task?.installed) > 0)
+const uploadEvidencePhotos = computed(() => !!(data.value?.can_execute && data.value.dependency_ready
+  && photos.value.length && canSavePhotos.value))
+const saveNote = computed(() => canAddNote.value && !!note.value.trim())
 function partPhotoState(item: AssemblyPart) {
   if (item.photo_required && Number(item.task?.remaining) > 0) return '装齐后必拍'
   if (item.has_completion_photo) return '已拍照'
@@ -98,7 +105,9 @@ const snapshot = (action: Action, photoChange?: { id: number, file?: File }): Dr
   key: submissionKey(), action, requirement: requirement.value, quantity: quantity.value,
   evidenceFor: action === 'evidence' ? partPhotoTarget.value : undefined,
   photoId: photoChange?.id,
-  photos: photoChange ? (photoChange.file ? [photoChange.file] : []) : [...photos.value],
+  note: action === 'evidence' && saveNote.value ? note.value.trim() : undefined,
+  photos: photoChange ? (photoChange.file ? [photoChange.file] : [])
+    : action === 'evidence' && !uploadEvidencePhotos.value ? [] : [...photos.value],
   attempted: true,
 })
 
@@ -107,7 +116,7 @@ function save(pending = started.value) {
     requirement: requirement.value,
     pending: pending && { ...pending, photos: [...pending.photos] },
     positions: Object.fromEntries(Object.entries(positions.value).map(([position, draft]) =>
-      [position, { quantity: draft.quantity, photos: [...draft.photos] }],
+      [position, { ...draft, photos: [...draft.photos] }],
     )),
   }
   const next = writes.catch(() => undefined).then(() => accessDraft(key, value))
@@ -119,7 +128,7 @@ watch(photos, files => {
   previews.value.forEach(URL.revokeObjectURL)
   previews.value = files.map(file => URL.createObjectURL(file))
 }, { flush: 'sync' })
-watch([quantity, requirement, photos], () => {
+watch([quantity, requirement, photos, note], () => {
   if (hydrated.value && !started.value && !io.value) {
     void save().catch(() => { error.value = '无法保存本机草稿，请检查浏览器存储。' })
   }
@@ -221,8 +230,11 @@ function preview(images: string[], startPosition = 0) {
 }
 
 async function success(result: AssemblyReceipt) {
+  const savedWithPhotos = !!started.value?.photos.length
   notice.value = {
-    install: `安装已保存，数量 ${result.quantity}`, evidence: result.requirement_id ? '零件照片已保存' : '工序照片已保存',
+    install: `安装已保存，数量 ${result.quantity}`,
+    evidence: result.note ? (savedWithPhotos ? '照片与备注已保存' : '安装备注已保存')
+      : result.requirement_id ? '零件照片已保存' : '工序照片已保存',
     finish: '工序已完成',
     inspect: '历史装配记录已确认',
     remove_photo: '照片已删除',
@@ -231,8 +243,11 @@ async function success(result: AssemblyReceipt) {
   started.value = undefined
   lookedUp.value = false
   if (result.kind === 'evidence') {
-    photos.value = []
-    requirement.value = undefined
+    if (savedWithPhotos) photos.value = []
+    if (result.note) note.value = ''
+    else requirement.value = undefined
+  } else if (result.kind === 'install' && note.value) {
+    positions.value[activeDraftKey.value] = { ...emptyDraft, note: note.value }
   } else if (result.kind === 'install' || result.kind === 'finish') {
     delete positions.value[activeDraftKey.value]
   }
@@ -285,6 +300,7 @@ async function submit(action?: Action, photoChange?: { id: number, file?: File }
     body.set('request_key', draft.key)
     body.set('action', draft.action)
     if (draft.photoId !== undefined) body.set('photo_id', String(draft.photoId))
+    if (draft.note) body.set('note', draft.note)
     if (draft.action === 'install') {
       body.set('requirement_id', String(draft.requirement))
       body.set('quantity', draft.quantity)
@@ -345,7 +361,7 @@ async function submit(action?: Action, photoChange?: { id: number, file?: File }
           </ul>
         </template>
         <p v-if="data.unallocated.length" class="error">新增需求待管理员分配工序 · {{ data.unallocated.join('、') }}</p>
-        <details class="guidance-details" open>
+        <details class="guidance-details" :open="!part">
           <summary>装配指导</summary>
           <p v-if="data.task.snapshot.instruction" class="instruction">{{ data.task.snapshot.instruction }}</p>
           <p v-else-if="!data.task.snapshot.media.length" class="muted">暂无装配指导。</p>
@@ -401,6 +417,10 @@ async function submit(action?: Action, photoChange?: { id: number, file?: File }
           <h2>{{ part.requirement.snapshot.name || '未填写名称' }}</h2>
           <span v-if="part.critical" class="critical-chip"><van-icon name="warning-o" aria-hidden="true" />关键零件</span>
         </div>
+        <div v-if="part.instruction" class="part-work-instruction">
+          <h3>本零件装配指导</h3>
+          <p>{{ part.instruction }}</p>
+        </div>
         <div class="part-reference">
           <dl class="part-meta">
             <dt>物料编码</dt><dd>{{ part.requirement.snapshot.code || '—' }}</dd>
@@ -451,34 +471,52 @@ async function submit(action?: Action, photoChange?: { id: number, file?: File }
         <p v-else-if="part?.photo_required" class="evidence-count">此位置装齐后至少保存一张照片。</p>
         <p v-else-if="!onOverview" class="evidence-count">此位置拍照可选。</p>
         <p v-if="tooManyDraftPhotos" class="error">每次最多上传 8 张照片，请移除多余草稿。</p>
-        <div class="photo-strip">
-          <div v-for="(photo, index) in visiblePhotos" :key="photo.id" class="saved-photo">
+        <div class="photo-strip assembly-photo-strip">
+          <div v-for="(photo, index) in visiblePhotos" :key="photo.id" class="assembly-photo-tile">
             <button type="button" :aria-label="`查看已保存照片 ${index + 1}`"
               @click="preview(visiblePhotos.map(x => x.url), index)"><img :src="photo.url" alt=""></button>
             <template v-if="data.can_change_photos">
-              <label class="text-control photo-retake">
-                重拍<input type="file" accept="image/*" capture="environment" :aria-label="`重拍照片 ${index + 1}`"
+              <label class="photo-retake" title="重拍">
+                <van-icon name="replay" aria-hidden="true" />
+                <input type="file" accept="image/*" capture="environment" :aria-label="`重拍照片 ${index + 1}`"
                   :disabled="!!started || io" @change="replacePhoto(photo.id, $event)">
               </label>
-              <button v-if="data.task.status !== 'completed'" type="button" class="text-control"
-                :aria-label="`删除照片 ${index + 1}`" :disabled="!!started || io" @click="removePhoto(photo.id)">删除</button>
+              <button v-if="data.task.status !== 'completed'" type="button" class="photo-remove" title="删除照片"
+                :aria-label="`删除照片 ${index + 1}`" :disabled="!!started || io" @click="removePhoto(photo.id)">
+                <van-icon name="cross" aria-hidden="true" />
+              </button>
             </template>
           </div>
+          <div v-for="(url, index) in previews" :key="url" class="assembly-photo-tile">
+            <button type="button" :aria-label="`预览待上传照片 ${index + 1}`" @click="preview(previews, index)"><img :src="url" alt=""></button>
+            <button type="button" class="photo-remove" title="移除待上传照片" :aria-label="`移除待上传照片 ${index + 1}`"
+              :disabled="!!started || io" @click="photos = photos.filter((_, i) => i !== index)">
+              <van-icon name="cross" aria-hidden="true" />
+            </button>
+          </div>
+          <label v-if="data.can_execute && data.dependency_ready && photos.length < 8"
+            class="photo-add" title="添加照片">
+            <van-icon name="photograph" aria-hidden="true" />
+            <input type="file" accept="image/*" capture="environment" aria-label="拍照或选择照片"
+              :disabled="!!started || io" @change="pickPhoto">
+          </label>
         </div>
         <p v-if="photos.length && !canSavePhotos" class="muted">首次安装时随「确认安装」保存照片。</p>
-        <div v-if="photos.length" class="photo-strip">
-          <div v-for="(url, index) in previews" :key="url">
-            <button type="button" :aria-label="`预览待上传照片 ${index + 1}`" @click="preview(previews, index)"><img :src="url" alt=""></button>
-            <button type="button" class="text-control" :disabled="!!started || io" @click="photos = photos.filter((_, i) => i !== index)">移除</button>
-          </div>
-        </div>
-        <label v-if="data.can_execute && data.dependency_ready && !started && !io && photos.length < 8" class="capture-control">
-          <span><van-icon name="photograph" aria-hidden="true" /> {{ photos.length ? '继续拍照' : '拍照或选择照片' }}</span>
-          <input type="file" accept="image/*" capture="environment" aria-label="拍照或选择照片" @change="pickPhoto">
-        </label>
-        <van-button v-if="data.can_execute && data.dependency_ready && photos.length && canSavePhotos"
-          block plain :disabled="!!started || io || tooManyDraftPhotos" @click="submit('evidence')">
-          {{ partPhotoTarget === undefined ? '保存工序照片' : '保存零件照片' }}
+        <section v-if="canAddNote || notes.length" class="part-notes" aria-label="安装备注">
+          <h3>安装备注</h3>
+          <textarea v-if="canAddNote" v-model="note" rows="3" maxlength="500" aria-label="安装备注"
+            placeholder="填写安装情况（选填）" :disabled="!!started || io" />
+          <ul v-if="notes.length">
+            <li v-for="entry in notes" :key="entry.id">
+              <small>{{ entry.author }} · <time :datetime="entry.created_at">{{ new Date(entry.created_at).toLocaleString('zh-CN') }}</time></small>
+              <p>{{ entry.text }}</p>
+            </li>
+          </ul>
+        </section>
+        <van-button v-if="uploadEvidencePhotos || saveNote" block plain
+          :disabled="!!started || io || (uploadEvidencePhotos && tooManyDraftPhotos)" @click="submit('evidence')">
+          {{ saveNote ? (uploadEvidencePhotos ? '保存照片与备注' : '保存安装备注')
+            : onOverview ? '保存工序照片' : '保存零件照片' }}
         </van-button>
       </section>
 

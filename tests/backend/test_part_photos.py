@@ -40,6 +40,10 @@ def test_frozen_position_photo_requires_evidence_after_last_install(admin, sourc
 
     with TestClient(app, headers=HEADER) as worker:
         login(worker, "part-photo")
+        assert require(send(worker, path, "evidence", requirement_id=target, note="安装备注"), 409)[
+            "detail"]["code"] == "ASSEMBLY_PART_NOT_INSTALLED"
+        require(send(worker, path, "evidence", note="未指定安装位置"), 422)
+        require(send(worker, path, "evidence", requirement_id=target, note="   "), 422)
         assert require(send(worker, path, "evidence", requirement_id=target, photos=[make_photo("blue")]), 409)[
             "detail"]["code"] == "ASSEMBLY_PART_NOT_INSTALLED"
         assert require(send(worker, path, "evidence", requirement_id=other_target, photos=[make_photo("blue")]), 422)[
@@ -47,18 +51,28 @@ def test_frozen_position_photo_requires_evidence_after_last_install(admin, sourc
         require(send(worker, path, "install", requirement_id=target, quantity="4", photos=[make_photo("red")]), 200)
         require(send(worker, path, "evidence", photos=[make_photo("blue"), make_photo("green")]), 200)
         require(send(worker, path, "install", requirement_id=target, quantity="6"), 200)
+        note_key = str(uuid4())
+        note = require(send(worker, path, "evidence", key=note_key, requirement_id=target, note=" 密封检查通过 "), 200)
+        assert note["note"] == "密封检查通过" and note["quantity"] is None
+        assert require(send(worker, path, "evidence", key=note_key, requirement_id=target, note="密封检查通过"), 200) == note
+        assert require(send(worker, path, "evidence", key=note_key, requirement_id=target, note="另一个备注"), 409)[
+            "detail"]["code"] == "ASSEMBLY_KEY_CONFLICT"
         missing = require(send(worker, path, "finish"), 409)["detail"]
         assert missing["code"] == "ASSEMBLY_PART_PHOTOS_REQUIRED" and "A/SEAL" in missing["message"]
         current = require(worker.get(path), 200)
         assert not current["can_finish"] and current["operation_photo_count"] == 2
         assert current["parts"][0]["has_completion_photo"] is False
         key = str(uuid4())
-        receipt = require(send(worker, path, "evidence", key=key, requirement_id=target, photos=[make_photo("purple")]), 200)
+        receipt = require(send(worker, path, "evidence", key=key, requirement_id=target, note="拍照留档",
+                               photos=[make_photo("purple")]), 200)
         assert receipt["position_key"] == "A/SEAL" and receipt["quantity"] is None
-        assert require(send(worker, path, "evidence", key=key, requirement_id=target, photos=[make_photo("purple")]), 200) == receipt
+        assert require(send(worker, path, "evidence", key=key, requirement_id=target, note="拍照留档",
+                            photos=[make_photo("purple")]), 200) == receipt
         saved = require(worker.get(path), 200)
         assert saved["can_finish"] and saved["parts"][0]["has_completion_photo"]
         assert saved["parts"][0]["task"]["installed"] == "10"
+        assert [(entry["text"], entry["author"]) for entry in saved["parts"][0]["notes"]] == [
+            ("拍照留档", "Assembler"), ("密封检查通过", "Assembler")]
         scoped = [photo for photo in saved["photos"] if photo["requirement_id"] == target]
         assert len(scoped) == 2
         assert worker.get(scoped[-1]["url"]).status_code == 200
@@ -74,6 +88,12 @@ def test_frozen_position_photo_requires_evidence_after_last_install(admin, sourc
         assert require(send(worker, path, "finish"), 409)["detail"]["code"] == "ASSEMBLY_PART_PHOTOS_REQUIRED"
         require(send(worker, path, "evidence", requirement_id=target, photos=[make_photo("purple")]), 200)
         assert require(send(worker, path, "finish"), 200)["result_status"] == "completed"
+        appended = require(send(worker, path, "evidence", requirement_id=target, note="完工后复核"), 200)
+        assert appended["result_status"] == "completed"
+        require(send(worker, path, "evidence", requirement_id=target, note="附新照片",
+                     photos=[make_photo("black")]), 409)
+        admin_view = require(admin.get(path), 200)
+        assert admin_view["parts"][0]["notes"][0]["text"] == "完工后复核"
         saved = require(worker.get(path), 200)
         active_part = next(photo for photo in reversed(saved["photos"]) if photo["requirement_id"] == target)
         whole = next(photo for photo in saved["photos"] if photo["requirement_id"] is None)

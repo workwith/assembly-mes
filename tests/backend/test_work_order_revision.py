@@ -68,7 +68,7 @@ def test_revise_reuses_draft_and_applies_only_to_unstarted_tasks(admin, sources)
         db.execute(text("UPDATE production_unit SET assembly_status='completed' WHERE id=:unit"), {"unit": finished["id"]})
 
     a, b, c = first_draft["operations"]
-    a["name"] = "改良预装"
+    a["materials"][0]["instruction"] = "装配前检查密封面"
     b["name"] = "固定支架"
     b["role_code"] = "administrator"
     b["materials"][0]["quantity"] = "13"
@@ -115,11 +115,13 @@ def test_revise_reuses_draft_and_applies_only_to_unstarted_tasks(admin, sources)
     after_right = ok(admin.get(f"{ROOT}/units/{right['id']}"))
     after_finished = ok(admin.get(f"{ROOT}/units/{finished['id']}"))
     assert after_left["tasks"][0]["status"] == "in_progress" and after_left["tasks"][0]["snapshot"] == first["snapshot"]
+    assert after_left["tasks"][0]["materials"][0]["instruction"] == ""
     assert after_left["tasks"][1]["snapshot"]["name"] == "固定支架"
     assert after_left["tasks"][1]["id"] == left["tasks"][1]["id"]
     assert after_left["tasks"][1]["assigned_user_id"] == operator["id"]
     assert after_left["tasks"][1]["materials"][0]["quantity"] == "13"
-    assert after_right["tasks"][0]["snapshot"]["name"] == "改良预装"
+    assert after_right["tasks"][0]["snapshot"]["name"] == first["snapshot"]["name"]
+    assert after_right["tasks"][0]["materials"][0]["instruction"] == "装配前检查密封面"
     assert after_left["tasks"][2]["predecessor_ids"] == [after_left["tasks"][1]["id"]]
     assert after_finished["assembly_status"] == "completed" and len(after_finished["tasks"]) == 3
     assert ok(admin.get(f"{ROOT}/units/{other_id}")) == external
