@@ -21,20 +21,51 @@ docker compose -p assembly-mes config -q
 docker compose -p assembly-mes pull db storage
 docker compose -p assembly-mes build api migrate web
 docker compose -p assembly-mes up -d --no-build --wait
-docker compose -p assembly-mes exec api python -m app.bootstrap --username mes-admin
+docker compose -p assembly-mes exec api python -m app.bootstrap
 ```
 
-按终端提示设置首位管理员的初始密码，首次登录后修改。后台路径是 `/`，手机工作台路径是 `/mobile/`。
+最后一条命令仅在首次初始化时执行，默认账号和密码均为 `admin`。如需自定义，初始化时加 `--username 用户名` 并按提示输入密码。首次登录和重置密码后可直接使用。默认密码公开，建议登录后主动修改。后台路径是 `/`，手机工作台路径是 `/mobile/`。
 
 ## 更新已部署的系统
 
-进入原部署目录，保留现有 `.env` 和 Compose 数据卷。涉及数据库迁移时，先配套备份 PostgreSQL 和 MinIO。
+在原服务器的项目目录执行。保留原 `.env`、Compose 项目名和数据卷。无需重新初始化管理员。单独执行 `restart` 不会将修改后的源码打包到容器。
+
+### 1. 确认代码来源
 
 ```sh
+cd ~/assembly-mes  # 如果安装在其他目录，改成实际路径
+git status --short
+# 只在需要从 GitHub 更新、且本地改动已妥善保存时执行下一行
 git pull --ff-only
-docker compose -p assembly-mes config -q
-docker compose -p assembly-mes build api migrate web
+```
+
+如果直接在服务器上修改了代码，跳过 `git pull`，直接执行下面的构建步骤。涉及数据库迁移时，先安排维护窗口，备份 PostgreSQL 和 MinIO。
+
+### 2. 更新前后端及数据库
+
+```sh
+docker compose -p assembly-mes config -q &&
+docker compose -p assembly-mes build api migrate web &&
 docker compose -p assembly-mes up -d --no-build --wait
+```
+
+构建成功后才会更新容器，`migrate` 会自动执行 Alembic 迁移。随后按下方「查看状态与日志」检查版本和健康状态。若迁移失败，先查看日志，保留数据卷。
+
+### 仅修改前端或 Nginx 时
+
+```sh
+docker compose -p assembly-mes build web &&
+docker compose -p assembly-mes up -d --no-deps --no-build web
+```
+
+后台和手机端共用 `web` 镜像。更新后在浏览器刷新页面，手机若仍显示旧界面，关闭工作台后重新打开 `/mobile/`。本次库房功能包含迁移 `0015_warehouse_arrivals`，首次更新时需执行完整更新。
+
+### 可选操作 · 重置已有管理员
+
+更新后如需将指定管理员的账号和密码都重置为 `admin`，将下面的 `mes-admin` 替换为当前用户名，单独执行一次。此操作会注销该账号的所有会话，保留用户 ID 和历史记录。如果其他账号已占用 `admin`，命令会拒绝重置。日常更新及重启不会重置密码。
+
+```sh
+docker compose -p assembly-mes exec api python -m app.bootstrap --reset-admin mes-admin
 ```
 
 ## 查看状态与日志

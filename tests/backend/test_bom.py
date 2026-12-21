@@ -145,7 +145,7 @@ def admin(bucket):
     initialize_admin("a", "BOM Admin", "1")
     with TestClient(app, headers=HEADERS) as api:
         assert api.post(f"{API}/auth/login", json={"username": "a", "password": "1"}).status_code == 200
-        assert api.get(f"{API}/bom/models").status_code == 403
+        assert api.get(f"{API}/bom/models").status_code == 200
         assert api.post(f"{API}/auth/change-password", json={"current_password": "1", "password": "2"}).status_code == 204
         yield api
 

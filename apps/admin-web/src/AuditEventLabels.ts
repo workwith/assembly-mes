@@ -34,6 +34,7 @@ export const auditLabels: Record<string, string> = {
   'assembly.remove_photo': '撤下装配照片',
   'assembly.replace_photo': '更换装配照片',
   'warehouse.category_created': '新增备件分类',
+  'warehouse.arrival_created': '登记到货',
   'warehouse.spare_created': '新增备件',
   'warehouse.spare_updated': '编辑备件库存',
   'assembly.finish': '确认工序装配',

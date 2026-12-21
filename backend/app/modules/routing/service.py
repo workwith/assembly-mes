@@ -51,6 +51,8 @@ def operations_for(db: Session, route_id: int) -> list[Operation]:
 
 
 def replace_operations(db: Session, route: ProcessRoute, operations: list[Operation]) -> None:
+    if any(op.role_code == "warehouse" for op in operations):
+        fail(422, "VALIDATION_ERROR")
     db.execute(delete(ProcessOperation).where(ProcessOperation.route_id == route.id))
     db.add_all([
         ProcessOperation(route_id=route.id, role_code=execution_role(op.role_code),
@@ -146,7 +148,7 @@ def validate(
     if len({op.code for op in operations}) != len(operations):
         reject("DUPLICATE_OPERATION_CODE", "工序编号重复。")
 
-    roles = set(db.scalars(select(Role.code)))
+    roles = set(db.scalars(select(Role.code).where(Role.code != "warehouse")))
     node_ids = {link.bom_item_id for op in operations for link in op.materials}
     nodes = {node.id: node for node in db.scalars(select(BomItem).where(
         BomItem.version_id == route.bom_version_id, BomItem.id.in_(node_ids),

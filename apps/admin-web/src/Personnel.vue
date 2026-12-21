@@ -190,7 +190,7 @@ function save() {
         <label>姓名<el-input v-model="form.display_name" required maxlength="80" /></label>
         <label v-if="mode === 'create'">初始密码
           <el-input v-model="password" type="password" autocomplete="new-password" required show-password />
-          <small>首次使用时须更改</small>
+          <small>可直接使用该密码登录</small>
         </label>
         <label>班组
           <el-select v-model="form.team_id" placeholder="未分组" clearable :value-on-clear="null" aria-label="班组">
@@ -201,6 +201,7 @@ function save() {
           <el-checkbox-group v-model="form.roles">
             <el-checkbox v-for="role in roles" :key="role.code" :value="role.code">{{ role.label }}</el-checkbox>
           </el-checkbox-group>
+          <small v-if="form.roles.includes('warehouse')">仅使用库房工作台时，只勾选库房人员。多选将同时授予其他角色的权限。</small>
         </fieldset>
         <el-checkbox v-model="form.active">启用账号</el-checkbox>
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />

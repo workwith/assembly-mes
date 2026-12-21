@@ -111,9 +111,6 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
       await phone.getByRole('textbox', { name: '用户名' }).fill(user.username)
       await phone.getByLabel('密码', { exact: true }).fill(user.password)
       await phone.getByRole('button', { name: '登录', exact: true }).click()
-      await phone.getByLabel('当前密码').fill(user.password)
-      await phone.getByLabel('新密码').fill('changed')
-      await phone.getByRole('button', { name: '保存新密码' }).click()
       await expect(phone.getByRole('heading', { name: '移动工作台' })).toBeVisible()
       await expect(phone.getByText(user.name)).toBeVisible()
     }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Plus } from '@element-plus/icons-vue'
-import { errorMessage, warehouse } from '@mes/api-client'
+import { errorMessage, stockLocation, stockName, stockQuantity, warehouse } from '@mes/api-client'
 import type { WarehouseCategory, WarehouseStock, WarehouseStockInput } from '@mes/shared-types'
 import { computed, onMounted, ref } from 'vue'
 import PageHeading from './PageHeading.vue'
@@ -25,8 +25,8 @@ const saving = ref(false)
 const categorySaving = ref(false)
 const newCategory = ref('')
 const replacement = ref<File>()
-const quantity = ref('0')
-const fields = ref<Omit<WarehouseStockInput, 'quantity' | 'category_id'> & { category_id?: number }>({
+const quantity = ref('')
+const fields = ref<Omit<WarehouseStockInput, 'quantity' | 'category_id'> & { category_id?: number | null }>({
   name: '', specification: '', rack: '', level: '', slot: '',
 })
 let listRequest = 0
@@ -62,11 +62,11 @@ onMounted(async () => {
 function edit(row?: WarehouseStock) {
   editing.value = row
   fields.value = {
-    category_id: row?.category_id ?? categoryFilter.value,
+    category_id: row ? row.category_id : categoryFilter.value,
     name: row?.name ?? '', specification: row?.specification ?? '', rack: row?.rack ?? '',
     level: row?.level ?? '', slot: row?.slot ?? '', revision: row?.revision,
   }
-  quantity.value = String(row?.quantity ?? 0)
+  quantity.value = String(row?.quantity ?? '')
   replacement.value = undefined
   newCategory.value = ''
   formError.value = ''
@@ -103,18 +103,18 @@ function pickPhoto(event: Event) {
 async function save() {
   if (saving.value || categorySaving.value) return
   const form = fields.value
-  if (!form.name.trim() || !form.category_id || !form.rack.trim() || !form.level.trim() || !form.slot.trim()) {
-    formError.value = '请填写名称、分类和库位。'
-    return
-  }
-  if (!/^\d+$/.test(quantity.value) || Number(quantity.value) > 2147483647) {
-    formError.value = '数量须为 0 至 2147483647 的整数。'
-    return
-  }
   saving.value = true
   formError.value = ''
   try {
-    await warehouse.save({ ...form, category_id: form.category_id, quantity: Number(quantity.value) }, replacement.value, editing.value?.id)
+    const count = stockQuantity(quantity.value)
+    if (newCategory.value.trim()) {
+      const name = newCategory.value.trim()
+      const category = categories.value.find(item => item.name === name) ?? await warehouse.createCategory(name)
+      if (!categories.value.some(item => item.id === category.id)) categories.value.push(category)
+      form.category_id = category.id
+      newCategory.value = ''
+    }
+    await warehouse.save({ ...form, category_id: form.category_id ?? null, quantity: quantity.value.trim() || editing.value ? count : undefined }, replacement.value, editing.value?.id)
     open.value = false
     await load(editing.value ? page.value : 1)
   } catch (cause) { formError.value = errorMessage(cause) }
@@ -130,7 +130,7 @@ async function save() {
     <el-alert v-if="categoryError" :title="categoryError" type="error" :closable="false" show-icon />
     <section class="panel" aria-label="备件库存" :aria-busy="loading">
       <form class="table-toolbar" @submit.prevent="load()">
-        <el-input v-model="query" class="toolbar-search" maxlength="240" aria-label="搜索备件" placeholder="搜索名称或规格" clearable />
+        <el-input v-model="query" class="toolbar-search" maxlength="240" aria-label="搜索备件" placeholder="搜索名称、规格或编号" clearable />
         <el-select v-model="categoryFilter" class="stock-filter" aria-label="筛选分类" placeholder="全部分类" clearable @change="load()">
           <el-option v-for="category in categories" :key="category.id" :value="category.id" :label="category.name" />
         </el-select>
@@ -142,15 +142,17 @@ async function save() {
       <el-table v-else :data="rows" row-key="id" class="data-table">
         <el-table-column label="照片" width="80">
           <template #default="{ row }">
-            <el-image v-if="row.photo_url" class="stock-photo" :src="row.photo_url" :alt="row.name"
+            <el-image v-if="row.photo_url" class="stock-photo" :src="row.photo_url" :alt="stockName(row)"
               :preview-src-list="[row.photo_url]" fit="cover" preview-teleported />
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="备件名称" min-width="145" />
+        <el-table-column label="备件名称" min-width="145">
+          <template #default="{ row }"><strong>{{ stockName(row) }}</strong></template>
+        </el-table-column>
         <el-table-column label="分类" min-width="110"><template #default="{ row }">{{ categoryNames.get(row.category_id) ?? '—' }}</template></el-table-column>
         <el-table-column prop="specification" label="规格" min-width="135" />
-        <el-table-column label="库位" min-width="175"><template #default="{ row }">{{ row.rack }} 架 / {{ row.level }} 层 / {{ row.slot }} 号</template></el-table-column>
+        <el-table-column label="库位" min-width="175"><template #default="{ row }">{{ stockLocation(row) }}</template></el-table-column>
         <el-table-column prop="quantity" label="数量" width="100" align="right" />
         <el-table-column label="操作" width="86"><template #default="{ row }"><el-button link type="primary" @click="edit(row)">编辑</el-button></template></el-table-column>
       </el-table>
@@ -166,19 +168,20 @@ async function save() {
       :close-on-click-modal="false" :close-on-press-escape="!saving && !categorySaving" :show-close="!saving && !categorySaving">
       <form @submit.prevent="save()">
         <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon role="alert" />
+        <p class="drawer-caption">填写任意一项或上传照片即可保存，未命名备件自动显示编号。</p>
         <div class="form-grid">
-          <label>备件名称<el-input v-model="fields.name" maxlength="160" required /></label>
+          <label>备件名称<el-input v-model="fields.name" maxlength="160" placeholder="选填" /></label>
           <label>规格<el-input v-model="fields.specification" maxlength="240" /></label>
-          <label>分类<el-select v-model="fields.category_id" aria-label="备件分类" placeholder="请选择分类">
+          <label>分类<el-select v-model="fields.category_id" aria-label="备件分类" placeholder="未分类" clearable :value-on-clear="null">
             <el-option v-for="category in categories" :key="category.id" :value="category.id" :label="category.name" />
           </el-select></label>
-          <label>数量<el-input v-model="quantity" inputmode="numeric" maxlength="10" required /></label>
-          <label>货架<el-input v-model="fields.rack" maxlength="60" required /></label>
-          <label>层号<el-input v-model="fields.level" maxlength="30" required /></label>
-          <label>位号<el-input v-model="fields.slot" maxlength="30" required /></label>
+          <label>数量<el-input v-model="quantity" inputmode="numeric" maxlength="10" placeholder="留空为 0" /></label>
+          <label>货架<el-input v-model="fields.rack" maxlength="60" /></label>
+          <label>层号<el-input v-model="fields.level" maxlength="30" /></label>
+          <label>位号<el-input v-model="fields.slot" maxlength="30" /></label>
         </div>
         <div class="stock-category-create">
-          <el-input v-model="newCategory" maxlength="80" aria-label="新分类名称" placeholder="输入新分类名称" @keydown.enter.prevent="addCategory()" />
+          <el-input v-model="newCategory" maxlength="80" aria-label="新分类名称" placeholder="新分类名称，保存时自动创建" @keydown.enter.prevent="addCategory()" />
           <el-button :disabled="!newCategory.trim() || saving" :loading="categorySaving" @click="addCategory()">新建分类</el-button>
         </div>
         <div class="stock-photo-edit">

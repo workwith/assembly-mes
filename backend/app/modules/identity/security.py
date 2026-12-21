@@ -103,8 +103,6 @@ def can_view_assembly(db: Session, user: User) -> bool:
 
 def require(permission: str):
     def check(user: CurrentUser, db: Db) -> User:
-        if user.must_change_password:
-            fail(403, "PASSWORD_CHANGE_REQUIRED")
         if permission not in permissions(db, user):
             fail(403, "FORBIDDEN")
         return user

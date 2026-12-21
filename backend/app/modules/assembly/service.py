@@ -229,7 +229,7 @@ def perform(db: Session, unit_id: int, task_id: int, actor: User, *, request_key
             fail(409, "ASSEMBLY_KEY_CONFLICT")
         return Receipt.model_validate(prior)
     if not db.scalar(select(User.id).join(UserRole, UserRole.user_id == User.id).where(
-        User.id == actor.id, User.active, ~User.must_change_password, UserRole.role_code == "assembler",
+        User.id == actor.id, User.active, UserRole.role_code == "assembler",
     )):
         fail(403, "ASSEMBLY_TASK_FORBIDDEN")
     completed_evidence = task.status == "completed" and (

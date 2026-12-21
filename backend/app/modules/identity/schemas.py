@@ -13,7 +13,7 @@ Username = Annotated[
 ]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Password = Annotated[str, StringConstraints(min_length=1)]
-RoleCode = Literal["administrator", "assembler"]
+RoleCode = Literal["administrator", "assembler", "warehouse"]
 
 
 def execution_role(code: str) -> str:

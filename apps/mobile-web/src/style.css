@@ -67,17 +67,13 @@ textarea { min-height: 5rem; }
 .mobile-topbar { gap: .65rem; margin-bottom: 1.2rem; }
 .mobile-topbar .mark { font-size: 1.05rem; }
 .mobile-topbar .mark, .mobile-brand { flex-shrink: 0; }
-.mobile-topbar .operator { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #304e76; background: #e7eefb; padding: .38rem .65rem; border-radius: 100px; }
+.mobile-topbar .operator { border: 0; min-height: 44px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #304e76; background: #e7eefb; padding: .38rem .65rem; border-radius: 100px; }
 .mobile-topbar .mobile-logout { flex-shrink: 0; margin-inline-start: auto; min-height: 44px; padding-inline: .2rem; border: 0; background: transparent; color: var(--mobile-muted); }
 .mobile-topbar .operator + .mobile-logout { margin-inline-start: 0; }
 .mobile-login { box-shadow: 0 12px 35px #20457512; }
 .mobile-login h1 { margin: .15rem 0 1.35rem; }
 .mobile-home { margin-bottom: .85rem; }
-.mobile-hero { position: relative; min-height: 130px; padding: 1.3rem 1.2rem 1.35rem; margin-bottom: .85rem; overflow: hidden;
-  color: #143365; border: 1px solid #d8e5fb; border-radius: 16px;
-  background: radial-gradient(ellipse at 92% 0%, #bcd3ff 0%, transparent 62%), linear-gradient(142deg, #f4f8ff, #e5efff);
-}
-.mobile-hero .van-icon { font-size: 1.35rem; display: inline-grid; place-items: center; width: 38px; height: 38px; background: #fff; border-radius: 12px; margin-bottom: .5rem; }
+.mobile-hero { min-height: 130px; padding: 1.3rem 1.2rem; margin-bottom: .85rem; border-radius: 16px; }
 .mobile-hero h1 { margin: 0; font-size: clamp(1.65rem, 6vw, 2rem); line-height: 1.3; }
 .mobile-home-actions { display: grid; gap: .7rem; }
 .mobile-action { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-height: 77px;
@@ -105,3 +101,65 @@ textarea { min-height: 5rem; }
 .mobile-task-row .task-state small { font-size: .72rem; }
 .mobile-empty { padding: .8rem 0; }
 .assembly-actions { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 2; padding: .55rem 0; background: #f1f5fb; }
+.workspace-switch { display: flex; gap: .5rem; margin-bottom: 1rem; }
+
+/* Shared technical illustration and touch targets for both workspaces. */
+.login-banner, .mobile-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background: radial-gradient(ellipse at 90% 45%, #316fdf 0%, transparent 70%), linear-gradient(115deg, #102857, #1747a5);
+}
+.login-banner::before, .mobile-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image: linear-gradient(#c6e0ff14 1px, transparent 1px), linear-gradient(90deg, #c6e0ff14 1px, transparent 1px);
+  background-size: 25px 25px;
+  mask-image: linear-gradient(90deg, transparent, black);
+}
+.diagram { position: absolute; z-index: -1; width: 47%; right: 0; top: 50%; transform: translateY(-50%); }
+.mobile-hero { display: flex; flex-direction: column; justify-content: center; gap: .4rem; border: 0; }
+.mobile-hero .diagram { max-width: 134px; }
+.mobile-hero small { color: #c9deff; letter-spacing: .08em; }
+.mobile-hero h1 { font-size: clamp(1.42rem, 6vw, 1.85rem); }
+.workspace-switch { background: #e0e8f5; border-radius: 13px; padding: 4px; }
+.workspace-switch .van-button { background: transparent; border: 0; color: #465c7b; min-height: 44px; font-size: 15px; }
+.workspace-switch .van-button--primary { background: white; box-shadow: 0 2px 6px #18366118; color: #164fb1; font-weight: 650; }
+main.login-shell { max-width: none; padding: 0; background: linear-gradient(#e3edfd, #f5f8fd); min-height: 100svh; }
+.login-screen { max-width: 34rem; margin: auto; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.login-banner { padding: max(26px, env(safe-area-inset-top)) 7% 0; height: clamp(246px, 37svh, 350px); }
+.login-banner .diagram { width: 52%; right: -3%; max-width: 250px; top: 48%; }
+.login-brand { display: flex; align-items: center; gap: .65rem; font-size: 18px; font-weight: 650; letter-spacing: .02em; }
+.login-brand .mark { border-radius: 11px; color: #174291; background: white; font-size: 21px; }
+.login-title { position: absolute; top: 45%; }
+.login-title h1 { font-size: clamp(25px, 7.6vw, 36px); letter-spacing: .025em; margin: 0; }
+.login-title p { margin: .45rem 0 0; color: #d6e6ff; font-size: clamp(13px, 3.6vw, 16px); }
+.sign-in { position: relative; margin: -52px 5% 0; padding: clamp(22px, 6.6vw, 34px); background: white; border-radius: 23px; box-shadow: 0 16px 40px #183c7712, 0 2px 6px #183c7708; }
+.sign-in h2 { margin: 0 0 22px; font-size: 21px; }
+.sign-in label { display: block; margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: #344767; }
+.credential { display: flex; align-items: center; gap: 10px; padding-left: 15px; color: #577099; border-radius: 12px; border: 1px solid #d9e3f1; background: #f8fafe; font-size: 20px; }
+.credential:focus-within { background: white; border-color: #2864d8; box-shadow: 0 0 0 3px #2563eb17; color: #245bcd; }
+.credential input { flex: 1; min-width: 0; padding: 0; height: 52px; font-size: 16px; color: #142b4b; border: 0; outline: 0; background: transparent; }
+.credential input::placeholder { color: #73839c; }
+.credential button { display: grid; place-items: center; width: 48px; height: 50px; font-size: 21px; color: inherit; background: transparent; border: 0; }
+.sign-in .van-button { margin-top: 28px; height: 54px; background: #205bd4; border: 0; border-radius: 12px; box-shadow: 0 6px 14px #184fc52e; font-size: 17px; font-weight: 600; }
+.sign-in .van-button .van-icon { position: absolute; top: 50%; right: 18px; transform: translateY(-50%); }
+.sign-in .error { font-size: 14px; margin: 12px 0 0; }
+.login-help { text-align: center; color: #61738d; font-size: 13px; margin: 24px 0 0; }
+@media (max-height: 690px) {
+  .login-banner { height: 205px; padding-top: 16px; }
+  .login-title { top: 37%; }
+  .login-banner .diagram { width: 43%; top: 40%; max-width: 165px; }
+  .sign-in { margin-top: -36px; padding-block: 18px; }
+  .sign-in h2 { margin-bottom: 10px; }
+  .sign-in label, .login-help { margin-top: 12px; }
+  .sign-in .van-button { margin-top: 20px; }
+}
+@media (min-width: 545px) {
+  .login-shell { display: grid; align-items: center; }
+  .login-screen { width: 100%; }
+  .login-banner { border-radius: 24px; }
+}

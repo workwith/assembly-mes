@@ -1054,6 +1054,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse/arrivals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Arrivals */
+        get: operations["arrivals_api_v1_warehouse_arrivals_get"];
+        put?: never;
+        /** Register Arrival */
+        post: operations["register_arrival_api_v1_warehouse_arrivals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/arrivals/{arrival_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Arrival Photo */
+        get: operations["arrival_photo_api_v1_warehouse_arrivals__arrival_id__photos__photo_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1130,6 +1165,58 @@ export interface components {
             quantity: number | string;
             /** Reason */
             reason: string;
+        };
+        /** ArrivalPage */
+        ArrivalPage: {
+            /** Items */
+            items: components["schemas"]["ArrivalView"][];
+            /** Total */
+            total: number;
+        };
+        /** ArrivalView */
+        ArrivalView: {
+            /** Name */
+            name: string;
+            /**
+             * Specification
+             * @default
+             */
+            specification: string;
+            /** Quantity */
+            quantity?: string | null;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
+            /**
+             * Supplier
+             * @default
+             */
+            supplier: string;
+            /**
+             * Tracking Number
+             * @default
+             */
+            tracking_number: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Id */
+            id: number;
+            /** Operator Id */
+            operator_id: number;
+            /** Operator Name */
+            operator_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Photo Urls */
+            photo_urls: string[];
         };
         /** AssemblyTaskView */
         AssemblyTaskView: {
@@ -1252,6 +1339,13 @@ export interface components {
             header_row: number;
             /** Sheet */
             sheet?: string | null;
+        };
+        /** Body_register_arrival_api_v1_warehouse_arrivals_post */
+        Body_register_arrival_api_v1_warehouse_arrivals_post: {
+            /** Payload */
+            payload: string;
+            /** Photos */
+            photos?: string[] | null;
         };
         /** Body_update_spare_api_v1_warehouse_spares__spare_id__put */
         Body_update_spare_api_v1_warehouse_spares__spare_id__put: {
@@ -1386,7 +1480,7 @@ export interface components {
             /** Team Id */
             team_id?: number | null;
             /** Roles */
-            roles: ("administrator" | "assembler")[];
+            roles: ("administrator" | "assembler" | "warehouse")[];
             /** Username */
             username: string;
         };
@@ -2423,7 +2517,7 @@ export interface components {
             /** Id */
             id: number;
             /** Category Id */
-            category_id: number;
+            category_id: number | null;
             /** Name */
             name: string;
             /** Specification */
@@ -2590,7 +2684,7 @@ export interface components {
             /** Team Id */
             team_id?: number | null;
             /** Roles */
-            roles: ("administrator" | "assembler")[];
+            roles: ("administrator" | "assembler" | "warehouse")[];
         };
         /** UserView */
         UserView: {
@@ -5100,6 +5194,107 @@ export interface operations {
             header?: never;
             path: {
                 spare_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arrivals_api_v1_warehouse_arrivals_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                from_date?: string | null;
+                to_date?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrivalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_arrival_api_v1_warehouse_arrivals_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_register_arrival_api_v1_warehouse_arrivals_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrivalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arrival_photo_api_v1_warehouse_arrivals__arrival_id__photos__photo_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                arrival_id: number;
+                photo_id: number;
             };
             cookie?: never;
         };

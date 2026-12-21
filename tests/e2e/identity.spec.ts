@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 
-test('管理员创建人员，装配工在手机端改密并登录', async ({ page, browser, baseURL }) => {
+test('管理员创建人员，装配工直接登录后自主改密', async ({ page, browser, baseURL }) => {
   const admin = process.env.MES_E2E_ADMIN
   const adminPassword = process.env.MES_E2E_ADMIN_PASSWORD
   if (!admin || !adminPassword) {
-    throw new Error('请设置 MES_E2E_ADMIN 和 MES_E2E_ADMIN_PASSWORD，并使用已改密的测试管理员。')
+    throw new Error('请设置 MES_E2E_ADMIN 和 MES_E2E_ADMIN_PASSWORD。')
   }
   const suffix = randomBytes(5).toString('hex')
   const username = `e2e-${suffix}`
@@ -60,10 +60,12 @@ test('管理员创建人员，装配工在手机端改密并登录', async ({ pa
     await phone.getByRole('textbox', { name: '用户名' }).fill(username)
     await phone.getByLabel('密码', { exact: true }).fill(password)
     await phone.getByRole('button', { name: '登录', exact: true }).click()
-    await expect(phone.getByRole('heading', { name: '修改初始密码' })).toBeVisible()
+    await expect(phone.getByRole('heading', { name: '移动工作台', exact: true })).toBeVisible()
+    await phone.getByRole('button', { name: '修改密码' }).click()
     await phone.getByLabel('当前密码', { exact: true }).fill(password)
     await phone.getByLabel('新密码', { exact: true }).fill(newPassword)
     await phone.getByRole('button', { name: '保存新密码' }).click()
+    await expect(phone.getByText('密码已修改')).toBeVisible()
     await expect(phone.getByText(workerName, { exact: true })).toBeVisible()
     await phone.reload()
     await expect(phone.getByRole('heading', { name: '移动工作台', exact: true })).toBeVisible()

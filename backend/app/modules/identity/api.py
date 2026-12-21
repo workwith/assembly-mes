@@ -28,7 +28,7 @@ AuditReader = Annotated[User, Depends(require("audit.read"))]
 def view(user: User) -> UserView:
     return UserView(
         id=user.id, username=user.username, display_name=user.display_name, active=user.active,
-        must_change_password=user.must_change_password, team_id=user.team_id,
+        must_change_password=False, team_id=user.team_id,
         roles=sorted(role.code for role in user.roles),
     )
 
@@ -102,7 +102,7 @@ def lock_admin_changes(db: Db, actor: User) -> None:
     db.refresh(actor)
     if not actor.active:
         fail(401, "UNAUTHENTICATED")
-    if actor.must_change_password or "personnel.manage" not in permissions(db, actor):
+    if "personnel.manage" not in permissions(db, actor):
         fail(403, "FORBIDDEN")
 
 
@@ -119,7 +119,7 @@ def apply_settings(db: Db, user: User, body: UserSettings):
 def create_user(body: CreateUser, actor: PersonnelAdmin, db: Db):
     lock_admin_changes(db, actor)
     user = User(username=body.username, password_hash=hasher.hash(body.password),
-                must_change_password=True)
+                must_change_password=False)
     apply_settings(db, user, body)
     db.add(user)
     try:
@@ -165,7 +165,7 @@ def reset_password(user_id: int, body: ResetPassword, actor: PersonnelAdmin, db:
     if user is None:
         fail(404, "USER_NOT_FOUND")
     user.password_hash = hasher.hash(body.password)
-    user.must_change_password = True
+    user.must_change_password = False
     revoke_all(db, user.id)
     log_event(db, actor.id, "user.password_reset", "user", user.id)
     db.commit()
@@ -173,7 +173,7 @@ def reset_password(user_id: int, body: ResetPassword, actor: PersonnelAdmin, db:
 
 @router.get("/roles", response_model=list[RoleView])
 def roles(_: PersonnelAdmin, db: Db):
-    return list(db.scalars(select(Role).where(Role.code.in_(("administrator", "assembler"))).order_by(Role.code)))
+    return list(db.scalars(select(Role).where(Role.code.in_(("administrator", "assembler", "warehouse"))).order_by(Role.code)))
 
 
 @router.get("/teams", response_model=list[TeamView])

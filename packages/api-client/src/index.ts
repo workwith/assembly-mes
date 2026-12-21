@@ -1,4 +1,4 @@
-import type { WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockPage } from '@mes/shared-types'
+import type { WarehouseArrival, WarehouseArrivalInput, WarehouseArrivalPage, WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockPage } from '@mes/shared-types'
 import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
 import type { ProductionOverview, ProductionOrderOption, WorkOrderIssue, WorkOrderIssueCreate, WorkOrderIssueUpdate, ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionUnit } from '@mes/shared-types'
 import type { RouteAssetResult, RouteCopy, RouteCreate, RouteIssue, RouteSummary, RouteUpdate, RouteValidation, RouteView } from '@mes/shared-types'
@@ -13,7 +13,6 @@ const messages: Record<string, string> = {
   RATE_LIMITED: '登录尝试过于频繁，请稍后再试。',
   INVALID_CREDENTIALS: '用户名或密码不正确。',
   FORBIDDEN: '当前账号没有执行此操作的权限。',
-  PASSWORD_CHANGE_REQUIRED: '请先修改初始密码。',
   INVALID_CURRENT_PASSWORD: '当前密码不正确。',
   PASSWORD_UNCHANGED: '新密码须与当前密码不同。',
   USERNAME_EXISTS: '该用户名已存在。',
@@ -84,7 +83,10 @@ const messages: Record<string, string> = {
   WAREHOUSE_CATEGORY_NOT_FOUND: '找不到该分类，请刷新后重试。',
   WAREHOUSE_SPARE_NOT_FOUND: '找不到该备件，请刷新后重试。',
   WAREHOUSE_SPARE_STALE: '该库存已被更新，请重新打开后再编辑。',
+  WAREHOUSE_EMPTY: '请填写任意一项或上传备件照片。',
   WAREHOUSE_SPARE_EXISTS: '该库位已登记同名、同规格备件，请编辑已有记录。',
+  WAREHOUSE_PHOTO_COUNT: "到货照片最多 6 张。",
+  WAREHOUSE_REQUEST_CHANGED: "该登记已提交，请在到货记录中核对。",
   WAREHOUSE_PHOTO_LIMIT: '照片不能超过 4 MiB。',
   WAREHOUSE_PHOTO_INVALID: '请选择有效的 JPEG、PNG 或 WebP 照片。',
   VALIDATION_ERROR: '请检查必填项、格式和长度。',
@@ -248,6 +250,13 @@ export const assembly = {
 }
 
 export const warehouse = {
+  arrivals: (query: URLSearchParams) => request<WarehouseArrivalPage>(`/warehouse/arrivals?${query}`),
+  register: (body: WarehouseArrivalInput, photos: File[]) => {
+    const form = new FormData()
+    form.set("payload", JSON.stringify(body))
+    photos.forEach(photo => form.append("photos", photo))
+    return request<WarehouseArrival>("/warehouse/arrivals", "POST", form)
+  },
   categories: () => request<WarehouseCategory[]>('/warehouse/categories'),
   createCategory: (name: string) => request<WarehouseCategory>('/warehouse/categories', 'POST', { name }),
   stock: (query: URLSearchParams) => request<WarehouseStockPage>(`/warehouse/spares?${query}`),
@@ -258,4 +267,23 @@ export const warehouse = {
     return request<WarehouseStock>(id === undefined ? '/warehouse/spares' : `/warehouse/spares/${id}`,
       id === undefined ? 'POST' : 'PUT', form)
   },
+}
+
+export function stockName(row: WarehouseStock) {
+  return row.name || `未命名备件 #${row.id}`
+}
+
+export function stockLocation(row: Pick<WarehouseStock, 'rack' | 'level' | 'slot'>) {
+  return [row.rack && row.rack + ' 架', row.level && row.level + ' 层', row.slot && row.slot + ' 号']
+    .filter(Boolean).join(' / ') || '未设置库位'
+}
+
+export function stockQuantity(input: string) {
+  const text = input.trim() || '0'
+  if (!/^\d+$/.test(text) || Number(text) > 2147483647) throw new Error('数量须为 0 至 2147483647 的整数。')
+  return Number(text)
+}
+
+export function arrivalQuantity(row: WarehouseArrival) {
+  return row.quantity ? [row.quantity.includes('.') ? row.quantity.replace(/\.?0+$/, '') : row.quantity, row.unit].join(' ').trim() : '—'
 }

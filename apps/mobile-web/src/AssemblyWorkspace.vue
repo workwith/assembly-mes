@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssemblyDiagram from './AssemblyDiagram.vue'
 import { assembly, errorMessage } from '@mes/api-client'
 import type { AssemblyTaskItem, Profile } from '@mes/shared-types'
 import { ref } from 'vue'
@@ -82,7 +83,8 @@ function showMine() {
 <template>
   <section v-if="mode === 'home'" class="mobile-home">
     <div class="mobile-hero">
-      <van-icon name="apps-o" aria-hidden="true" />
+      <AssemblyDiagram class="diagram" />
+      <small>装配 MES</small>
       <h1>移动工作台</h1>
     </div>
     <div class="mobile-home-actions">

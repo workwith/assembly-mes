@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.bootstrap import initialize_admin
+from app.bootstrap import initialize_admin, reset_admin
 from app.db import engine
 from app.main import app
 
@@ -41,7 +41,7 @@ def change_password(api, current, new):
 def admin():
     with client() as api:
         assert login(api, f"  {ADMIN.upper()}  ", INITIAL).status_code == 200
-        assert api.get(f"{API}/users").json()["detail"]["code"] == "PASSWORD_CHANGE_REQUIRED"
+        assert api.get(f"{API}/users").status_code == 200
         assert change_password(api, INITIAL, CHANGED).status_code == 204
         yield api
 
@@ -90,7 +90,7 @@ def test_personnel_password_lifecycle_and_audit(admin):
     with client() as mobile, client() as second_session:
         assert login(mobile, username, "wrong").status_code == 401
         result = login(mobile, username, INITIAL)
-        assert result.json()["must_change_password"] is True
+        assert result.json()["must_change_password"] is False
         assert "HttpOnly" in result.headers["set-cookie"]
         assert "SameSite=strict" in result.headers["set-cookie"]
         assert result.headers["cache-control"] == "no-store"
@@ -105,7 +105,7 @@ def test_personnel_password_lifecycle_and_audit(admin):
         assert admin.post(f"{url}/reset-password", json={"password": INITIAL}).status_code == 204
         assert mobile.get(f"{API}/auth/me").status_code == 401
         assert login(mobile, username, CHANGED).status_code == 401
-        assert login(mobile, username, INITIAL).json()["must_change_password"] is True
+        assert login(mobile, username, INITIAL).json()["must_change_password"] is False
         settings_body = {key: body[key] for key in ("display_name", "roles", "team_id")}
         assert admin.put(url, json={**settings_body, "active": False}).status_code == 200
         assert mobile.get(f"{API}/auth/me").status_code == 401
@@ -127,7 +127,7 @@ def test_personnel_password_lifecycle_and_audit(admin):
 
 def test_duplicate_and_tampered_personnel_inputs(admin):
     body, _ = create_worker(admin)
-    assert [item["code"] for item in admin.get(f"{API}/roles").json()] == ["administrator", "assembler"]
+    assert [item["code"] for item in admin.get(f"{API}/roles").json()] == ["administrator", "assembler", "warehouse"]
     assert admin.post(f"{API}/users", json={**body, "roles": ["inspector"]}).status_code == 422
     assert admin.post(f"{API}/users", json=body).status_code == 409
     invalid = admin.post(f"{API}/users", json={**body, "actor_id": 12345})
@@ -153,3 +153,20 @@ def test_short_and_long_credentials(admin):
             assert login(worker, username, initial).status_code == 200
             assert change_password(worker, initial, "y").status_code == 204
             assert login(worker, username, "y").status_code == 200
+
+
+def test_explicit_admin_reset_preserves_identity_and_revokes_sessions(admin):
+    body, worker = create_worker(admin)
+    with pytest.raises(ValueError):
+        reset_admin(worker["username"])
+    body, other = create_worker(admin, role="administrator")
+    with client() as session:
+        assert login(session, body["username"], INITIAL).status_code == 200
+        reset_admin(body["username"])
+        assert session.get(f"{API}/auth/me").status_code == 401
+        assert login(session, body["username"], INITIAL).status_code == 401
+        assert login(session, "admin", "admin").json()["id"] == other["id"]
+        assert session.get(f"{API}/users").status_code == 200
+        with pytest.raises(ValueError, match="已被其他账号使用"):
+            reset_admin(ADMIN)
+        assert admin.get(f"{API}/users").status_code == 200

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowDown, Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
 import { api, errorMessage } from '@mes/api-client'
-import type { ElInput } from 'element-plus'
+import { ElMessage, type ElInput } from 'element-plus'
 import { QrcodeCanvas } from 'qrcode.vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useAuth } from './auth'
@@ -9,7 +9,7 @@ import Personnel from './Personnel.vue'
 import AuditPanel from './AuditPanel.vue'
 import BomPanel from './BomPanel.vue'
 import Workbench from './Workbench.vue'
-import PageHeading from './PageHeading.vue'
+const WarehouseArrivals = defineAsyncComponent(() => import('./WarehouseArrivals.vue'))
 
 const RoutingPanel = defineAsyncComponent({
   loader: () => import('./RoutingPanel.vue'),
@@ -22,6 +22,7 @@ const busy = ref(false)
 const error = ref('')
 const username = ref('')
 const password = ref('')
+const changing = ref(false)
 const newPassword = ref('')
 const pageSearch = ref('')
 const searchOpen = ref(false)
@@ -62,7 +63,7 @@ const matches = computed(() => allowed.value.filter(link =>
   link.label.toLowerCase().includes(pageSearch.value.trim().toLowerCase()),
 ))
 const canManage = computed(() =>
-  !auth.profile?.must_change_password && auth.profile?.permissions.includes('personnel.manage'),
+  auth.profile?.permissions.includes('personnel.manage'),
 )
 
 function syncHash() {
@@ -106,14 +107,16 @@ onMounted(async () => {
 })
 onUnmounted(() => window.removeEventListener('hashchange', syncHash))
 
-function submit() {
+function closePassword() {
+  changing.value = false
+  password.value = newPassword.value = error.value = ''
+}
+
+function changePassword() {
   return run(async () => {
-    if (auth.profile?.must_change_password) {
-      await api.changePassword(password.value, newPassword.value)
-      await auth.refresh()
-    } else {
-      await auth.login(username.value, password.value)
-    }
+    await api.changePassword(password.value, newPassword.value)
+    closePassword()
+    ElMessage.success('密码已修改')
   })
 }
 </script>
@@ -128,28 +131,24 @@ function submit() {
     <main class="entry-main">
       <div class="brand entry-mobile-brand"><span class="brand-mark"><el-icon><Box /></el-icon></span>装配 MES</div>
       <section class="login-card">
-        <h1>{{ auth.profile?.must_change_password ? '修改初始密码' : auth.profile ? '管理后台' : '管理后台登录' }}</h1>
+        <h1>{{ auth.profile ? '管理后台' : '管理后台登录' }}</h1>
         <p v-if="!auth.profile">使用管理员账号进入工作台。</p>
-        <p v-else-if="auth.profile.must_change_password">首次登录需要设置新密码。</p>
-        <form v-if="!auth.profile || auth.profile.must_change_password" @submit.prevent="submit">
-          <label v-if="!auth.profile">用户名
+        <form v-if="!auth.profile" @submit.prevent="run(() => auth.login(username, password))">
+          <label>用户名
             <el-input v-model="username" autocomplete="username" required placeholder="输入用户名" />
           </label>
-          <label>{{ auth.profile ? '当前密码' : '密码' }}
+          <label>密码
             <el-input v-model="password" type="password" autocomplete="current-password" required placeholder="输入密码" show-password />
           </label>
-          <label v-if="auth.profile">新密码
-            <el-input v-model="newPassword" type="password" autocomplete="new-password" required show-password />
-          </label>
           <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
-          <el-button type="primary" native-type="submit" :loading="busy" class="wide">{{ auth.profile ? '保存新密码' : '登录' }}</el-button>
+          <el-button type="primary" native-type="submit" :loading="busy" class="wide">登录</el-button>
         </form>
         <template v-else>
           <p>当前账号没有管理后台权限。</p>
           <a href="/mobile/">前往移动工作台</a>
         </template>
         <div v-if="auth.profile" class="login-footer">
-          <p v-if="error && !auth.profile.must_change_password" class="error" role="alert">{{ error }}</p>
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
           <el-button link :disabled="busy" @click="run(auth.logout)">退出登录</el-button>
         </div>
       </section>
@@ -186,11 +185,21 @@ function submit() {
         <div class="topbar-actions">
           <el-button :icon="Search" class="page-search-button" @click="openSearch">查找页面</el-button>
           <div class="account"><span class="avatar small" aria-hidden="true">{{ auth.profile.display_name.slice(0, 1) }}</span><span>{{ auth.profile.display_name }}</span></div>
+          <el-button link :disabled="busy" @click="error = ''; changing = true">修改密码</el-button>
           <el-button link :disabled="busy" @click="run(auth.logout)">退出登录</el-button>
         </div>
       </header>
+      <el-dialog v-model="changing" title="修改密码" class="compact-dialog" destroy-on-close
+        :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" @close="closePassword">
+        <form @submit.prevent="changePassword">
+          <label>当前密码<el-input v-model="password" type="password" autocomplete="current-password" required show-password /></label>
+          <label>新密码<el-input v-model="newPassword" type="password" autocomplete="new-password" required show-password /></label>
+          <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
+          <el-button type="primary" native-type="submit" :loading="busy">保存新密码</el-button>
+        </form>
+      </el-dialog>
       <main class="workspace-content">
-        <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />
+        <el-alert v-if="error && !changing" :title="error" type="error" show-icon :closable="false" role="alert" />
         <Workbench v-if="currentPage.id === 'workbench'"
           :can-bom="auth.profile.permissions.includes('bom.manage')" :can-produce="auth.profile.permissions.includes('production.manage')" @navigate="navigate" />
         <Personnel v-else-if="currentPage.id === 'personnel'" />
@@ -198,10 +207,7 @@ function submit() {
         <RoutingPanel v-else-if="currentPage.id === 'routing'" />
         <ProductionPanel v-else-if="currentPage.id === 'production'" />
         <WarehouseStock v-else-if="currentPage.id === 'inventory'" />
-        <section v-else-if="currentPage.id === 'receiving'">
-          <PageHeading title="到货管理" />
-          <div class="panel receiving-state">开发中</div>
-        </section>
+        <WarehouseArrivals v-else-if="currentPage.id === 'receiving'" />
         <AuditPanel v-else />
       </main>
     </div>

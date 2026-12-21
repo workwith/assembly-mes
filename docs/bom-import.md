@@ -45,6 +45,6 @@
 
 ## 迁移与测试
 
-使用 `docker compose up -d --build` 应用 Alembic 迁移 `0002_bom` 并更新应用。现有 PostgreSQL 和 MinIO 数据卷继续使用。用户名、密码和初始密码均可使用任意非空长度。用户名继续按小写字母、数字、点、下划线和连字符规则处理，首次登录仍须改密。
+使用 `docker compose up -d --build` 应用 Alembic 迁移 `0002_bom` 并更新应用。现有 PostgreSQL 和 MinIO 数据卷继续使用。用户名、密码和初始密码均可使用任意非空长度。用户名继续按小写字母、数字、点、下划线和连字符规则处理，首次登录可直接使用。
 
 使用 `docker compose run --build --rm test` 验证 PostgreSQL 与隔离 MinIO。Compose 以只读方式挂载 `fixtures/`；可用 `MES_BOM_FIXTURES` 指向其他目录。Playwright 从测试部署用管理员登录，运行 `npm run test:e2e`，详情见 README。浏览器测试默认使用首份真实工作簿，可用 `MES_BOM_WORKBOOK` 指定它的路径。

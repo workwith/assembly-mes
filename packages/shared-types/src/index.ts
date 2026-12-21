@@ -53,5 +53,9 @@ export type ProductionOrderOption = components['schemas']['OrderOption']
 export type WarehouseCategory = Schemas['CategoryView']
 export type WarehouseStock = Schemas['StockView']
 export type WarehouseStockPage = Schemas['StockPage']
-export type WarehouseStockInput = Pick<WarehouseStock, 'category_id' | 'name' | 'specification' | 'rack' | 'level' | 'slot' | 'quantity'>
-  & { revision?: number, remove_photo?: boolean }
+export type WarehouseStockInput = Pick<WarehouseStock, 'category_id' | 'name' | 'specification' | 'rack' | 'level' | 'slot'>
+  & { quantity?: number, revision?: number, remove_photo?: boolean }
+export type WarehouseArrival = Schemas['ArrivalView']
+export type WarehouseArrivalPage = Schemas['ArrivalPage']
+export type WarehouseArrivalInput = Omit<WarehouseArrival, 'id' | 'operator_id' | 'operator_name' | 'created_at' | 'photo_urls'>
+  & { request_key: string }
