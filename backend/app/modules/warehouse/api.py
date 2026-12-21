@@ -16,6 +16,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
+from app.modules.audit.models import AuditLog
 from app.modules.audit.service import log_event
 from app.modules.bom import storage
 from app.modules.bom.api import stream_attachment
@@ -23,7 +24,7 @@ from app.modules.identity.models import User
 from app.modules.identity.security import Db, fail, protect_write, require
 
 from .models import Arrival, ArrivalPhoto, SpareCategory, SpareStock
-from .schemas import ArrivalFields, ArrivalInput, ArrivalPage, ArrivalView, CategoryCreate, CategoryView, SpareInput, StockPage, StockView
+from .schemas import ArrivalFields, ArrivalInput, ArrivalPage, ArrivalView, CategoryCreate, CategoryView, SpareInput, StockDetail, StockPage, StockView
 
 router = APIRouter(prefix="/warehouse", tags=["库房管理"])
 Manager = Annotated[User, Depends(require("warehouse.manage"))]
@@ -170,6 +171,22 @@ def create_spare(actor: Manager, db: Db, payload: Annotated[str, Form()],
 def update_spare(spare_id: int, actor: Manager, db: Db, payload: Annotated[str, Form()],
                  photo: Annotated[UploadFile | None, File()] = None):
     return save_stock(db, actor, payload, photo, spare_id)
+
+
+@router.get("/spares/{spare_id}", response_model=StockDetail)
+def spare_detail(spare_id: int, _: Manager, db: Db):
+    row = stock_for(db, spare_id)
+    category = db.get(SpareCategory, row.category_id) if row.category_id else None
+    creation = db.execute(
+        select(AuditLog.created_at, User.display_name)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(AuditLog.target_type == "spare_stock", AuditLog.target_id == row.id,
+               AuditLog.action == "warehouse.spare_created")
+        .order_by(AuditLog.id).limit(1)
+    ).first()
+    return StockDetail(**stock_view(row).model_dump(), category_name=category.name if category else None,
+                       created_at=creation.created_at if creation else None,
+                       operator_name=creation.display_name if creation else None)
 
 
 @router.get("/spares/{spare_id}/photo", response_class=StreamingResponse)

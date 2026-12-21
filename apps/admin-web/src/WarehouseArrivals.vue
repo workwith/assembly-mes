@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { Refresh, View } from '@element-plus/icons-vue'
+import WarehouseDetail from './WarehouseDetail.vue'
 import { ElConfigProvider, ElDatePicker } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { arrivalQuantity, errorMessage, warehouse } from '@mes/api-client'
 import type { WarehouseArrival } from '@mes/shared-types'
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import PageHeading from './PageHeading.vue'
 import PanelState from './PanelState.vue'
+
+const detail = ref<InstanceType<typeof WarehouseDetail>>()
 
 const query = ref('')
 const dates = ref<string[] | null>(null)
@@ -40,12 +44,22 @@ async function load(start = 0) {
   }
 }
 
-onMounted(() => load())
+function refresh() {
+  if (!loading.value) void load()
+}
+
+onMounted(() => {
+  refresh()
+  window.addEventListener('focus', refresh)
+})
+onUnmounted(() => window.removeEventListener('focus', refresh))
 </script>
 
 <template>
   <section>
-    <PageHeading title="到货管理" description="查看手机端登记的到货信息和照片。到货登记不改变库存数量。" />
+    <PageHeading title="到货管理" description="查看手机端登记的到货信息和照片。到货登记不改变库存数量。">
+      <el-button :icon="Refresh" :loading="loading" @click="refresh">刷新</el-button>
+    </PageHeading>
     <section class="panel" aria-label="到货记录" :aria-busy="loading">
       <form class="table-toolbar" @submit.prevent="load()">
         <el-input v-model="query" class="toolbar-search" aria-label="搜索到货" maxlength="240"
@@ -55,10 +69,11 @@ onMounted(() => load())
             value-format="YYYY-MM-DD" range-separator="至" @change="load()" />
         </ElConfigProvider>
         <el-button native-type="submit" type="primary" :loading="loading">查询</el-button>
+        <el-button @click="query = ''; dates = null; load()">清空筛选</el-button>
       </form>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <PanelState v-if="!rows.length" :loading="loading" :title="error ? '加载失败' : '暂无到货记录'" />
-      <el-table v-else :data="rows" row-key="id" class="data-table">
+      <el-table v-else :data="rows" row-key="id" class="data-table warehouse-table" @row-click="(row: WarehouseArrival) => detail?.show(row)">
         <el-table-column label="到货时间" min-width="148">
           <template #default="{ row }">{{ timestamp.format(new Date(row.created_at)) }}</template>
         </el-table-column>
@@ -74,7 +89,7 @@ onMounted(() => load())
         <el-table-column label="照片" width="98">
           <template #default="{ row }">
             <template v-if="row.photo_urls.length">
-              <el-image :src="row.photo_urls[0]" :alt="row.name" :preview-src-list="row.photo_urls" fit="cover" preview-teleported />
+              <el-image :src="row.photo_urls[0]" :alt="row.name" :preview-src-list="row.photo_urls" fit="cover" @click.stop preview-teleported />
               × {{ row.photo_urls.length }}
             </template>
             <span v-else>—</span>
@@ -82,6 +97,11 @@ onMounted(() => load())
         </el-table-column>
         <el-table-column prop="operator_name" label="登记人" width="100" />
         <el-table-column prop="note" label="备注" min-width="145" />
+        <el-table-column label="操作" fixed="right" width="90">
+          <template #default="{ row }">
+            <el-button link type="primary" :icon="View" @click.stop="detail?.show(row)">查看</el-button>
+          </template>
+        </el-table-column>
       </el-table>
       <div v-if="total" class="table-footer">
         <span>共 {{ total }} 条</span>
@@ -91,6 +111,7 @@ onMounted(() => load())
         </div>
       </div>
     </section>
+    <WarehouseDetail ref="detail" />
   </section>
 </template>
 

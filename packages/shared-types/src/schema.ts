@@ -1027,7 +1027,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Spare Detail */
+        get: operations["spare_detail_api_v1_warehouse_spares__spare_id__get"];
         /** Update Spare */
         put: operations["update_spare_api_v1_warehouse_spares__spare_id__put"];
         post?: never;
@@ -2504,6 +2505,40 @@ export interface components {
             device: components["schemas"]["UnitView"];
             /** Tasks */
             tasks: components["schemas"]["TaskListItem"][];
+        };
+        /** StockDetail */
+        StockDetail: {
+            /** Id */
+            id: number;
+            /** Category Id */
+            category_id: number | null;
+            /** Name */
+            name: string;
+            /** Specification */
+            specification: string;
+            /** Rack */
+            rack: string;
+            /** Level */
+            level: string;
+            /** Slot */
+            slot: string;
+            /** Quantity */
+            quantity: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Category Name */
+            category_name: string | null;
+            /** Operator Name */
+            operator_name: string | null;
+            /** Created At */
+            created_at: string | null;
         };
         /** StockPage */
         StockPage: {
@@ -5137,6 +5172,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spare_detail_api_v1_warehouse_spares__spare_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spare_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDetail"];
                 };
             };
             /** @description Validation Error */

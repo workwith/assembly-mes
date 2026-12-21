@@ -52,6 +52,7 @@ export type WorkOrderIssueUpdate = components['schemas']['IssueUpdate']
 export type ProductionOrderOption = components['schemas']['OrderOption']
 export type WarehouseCategory = Schemas['CategoryView']
 export type WarehouseStock = Schemas['StockView']
+export type WarehouseStockDetail = Schemas['StockDetail']
 export type WarehouseStockPage = Schemas['StockPage']
 export type WarehouseStockInput = Pick<WarehouseStock, 'category_id' | 'name' | 'specification' | 'rack' | 'level' | 'slot'>
   & { quantity?: number, revision?: number, remove_photo?: boolean }

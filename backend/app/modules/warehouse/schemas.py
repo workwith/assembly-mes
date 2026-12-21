@@ -49,6 +49,12 @@ class StockView(BaseModel):
     photo_url: str | None = None
 
 
+class StockDetail(StockView):
+    category_name: str | None
+    operator_name: str | None
+    created_at: datetime | None
+
+
 class StockPage(BaseModel):
     items: list[StockView]
     total: int

@@ -67,6 +67,11 @@ def test_warehouse_mobile_access_optional_fields_and_arrivals(admin, monkeypatch
         body = {"payload": json.dumps({"name": "工具", "revision": 1, "quantity": 3, "rack": "C"})}
         require(worker.put(path, data=body), 200)
         require(admin.put(path, data=body), 409)
+        detail = require(admin.get(path), 200)
+        assert detail["operator_name"] == "库管员" and detail["created_at"]
+        assert detail["quantity"] == 3 and detail["rack"] == "C"
+        assert detail["category_name"] is None
+        require(worker.get(f"{base}/spares/999999"), 404)
         before = require(admin.get(f"{base}/spares"), 200)
         arrival = {"name": "工具", "request_key": str(uuid4()), "supplier": "供应商一", "quantity": "2.5"}
         photos = [("photos", make_photo(color)[1]) for color in ("red", "blue")]
@@ -100,6 +105,7 @@ def test_warehouse_mobile_access_optional_fields_and_arrivals(admin, monkeypatch
         login(worker, "warehouse1")
         require(worker.get(f"{base}/arrivals"), 403)
         require(worker.get(first["photo_urls"][0]), 403)
+        require(worker.get(path), 403)
         require(submit(), 403)
 
 

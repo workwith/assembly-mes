@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Refresh, View } from '@element-plus/icons-vue'
+import WarehouseDetail from './WarehouseDetail.vue'
 import { errorMessage, stockLocation, stockName, stockQuantity, warehouse } from '@mes/api-client'
 import type { WarehouseCategory, WarehouseStock, WarehouseStockInput } from '@mes/shared-types'
 import { computed, onMounted, ref } from 'vue'
 import PageHeading from './PageHeading.vue'
 import PanelState from './PanelState.vue'
+
+const detail = ref<InstanceType<typeof WarehouseDetail>>()
 
 const pageSize = 30
 const page = ref(1)
@@ -125,6 +128,7 @@ async function save() {
 <template>
   <section>
     <PageHeading title="库存管理" description="按分类和库位查找备件，登记库存数量。">
+      <el-button :icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
       <el-button type="primary" :icon="Plus" @click="edit()">新增备件</el-button>
     </PageHeading>
     <el-alert v-if="categoryError" :title="categoryError" type="error" :closable="false" show-icon />
@@ -139,11 +143,11 @@ async function save() {
       </form>
       <el-alert v-if="listError" :title="listError" type="error" :closable="false" show-icon />
       <PanelState v-if="!rows.length" :loading="loading" :title="listError ? '库存加载失败' : '暂无匹配的备件'" />
-      <el-table v-else :data="rows" row-key="id" class="data-table">
+      <el-table v-else :data="rows" row-key="id" class="data-table warehouse-table" @row-click="(row: WarehouseStock) => detail?.show(row)">
         <el-table-column label="照片" width="80">
           <template #default="{ row }">
             <el-image v-if="row.photo_url" class="stock-photo" :src="row.photo_url" :alt="stockName(row)"
-              :preview-src-list="[row.photo_url]" fit="cover" preview-teleported />
+              :preview-src-list="[row.photo_url]" fit="cover" @click.stop preview-teleported />
             <span v-else>—</span>
           </template>
         </el-table-column>
@@ -154,7 +158,12 @@ async function save() {
         <el-table-column prop="specification" label="规格" min-width="135" />
         <el-table-column label="库位" min-width="175"><template #default="{ row }">{{ stockLocation(row) }}</template></el-table-column>
         <el-table-column prop="quantity" label="数量" width="100" align="right" />
-        <el-table-column label="操作" width="86"><template #default="{ row }"><el-button link type="primary" @click="edit(row)">编辑</el-button></template></el-table-column>
+        <el-table-column label="操作" fixed="right" width="146">
+          <template #default="{ row }">
+            <el-button link type="primary" :icon="View" @click.stop="detail?.show(row)">查看</el-button>
+            <el-button link type="primary" @click.stop="edit(row)">编辑</el-button>
+          </template>
+        </el-table-column>
       </el-table>
       <div v-if="total" class="table-footer">
         <span>共 {{ total }} 条</span>
@@ -164,6 +173,7 @@ async function save() {
         </div>
       </div>
     </section>
+    <WarehouseDetail ref="detail" />
     <el-dialog v-model="open" :title="editing ? '编辑备件' : '新增备件'" class="compact-dialog"
       :close-on-click-modal="false" :close-on-press-escape="!saving && !categorySaving" :show-close="!saving && !categorySaving">
       <form @submit.prevent="save()">
@@ -186,7 +196,7 @@ async function save() {
         </div>
         <div class="stock-photo-edit">
           <el-image v-if="editing?.photo_url && !fields.remove_photo && !replacement" class="stock-photo" :src="editing.photo_url"
-            :preview-src-list="[editing.photo_url]" alt="当前照片" fit="cover" preview-teleported />
+            :preview-src-list="[editing.photo_url]" alt="当前照片" fit="cover" @click.stop preview-teleported />
           <label>备件照片<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="saving" @change="pickPhoto" /></label>
           <span v-if="replacement">{{ replacement.name }}</span>
           <el-button v-if="replacement" link :disabled="saving" @click="replacement = undefined">取消选图</el-button>

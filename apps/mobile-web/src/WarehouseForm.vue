@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { errorMessage, stockQuantity, warehouse } from '@mes/api-client'
-import type { WarehouseCategory, WarehouseStock } from '@mes/shared-types'
+import type { WarehouseArrival, WarehouseCategory, WarehouseStock } from '@mes/shared-types'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { showImagePreview, showSuccessToast } from 'vant'
 import { compactPhoto, submissionKey } from './assemblyDraft'
 
 const props = defineProps<{ arrival: boolean, row?: WarehouseStock }>()
-const emit = defineEmits<{ cancel: [], saved: [] }>()
+const emit = defineEmits<{ cancel: [], saved: [record?: WarehouseArrival] }>()
 const row = props.row
 const title = props.arrival ? '到货登记' : row ? '编辑备件' : '新增备件'
 const name = ref(row?.name ?? '')
@@ -72,9 +72,9 @@ async function save() {
       if (count && (!/^\d{1,12}(\.\d{1,6})?$/.test(count) || Number(count) <= 0)) {
         throw new Error('到货数量可留空，填写时须大于 0，最多 12 位整数和 6 位小数。')
       }
-      await warehouse.register({ ...common, ...delivery.value, quantity: count || null, request_key: requestKey },
+      const record = await warehouse.register({ ...common, ...delivery.value, quantity: count || null, request_key: requestKey },
         photos.value.flatMap(photo => photo.file ? [photo.file] : []))
-      showSuccessToast('到货已登记，库存未变')
+      emit('saved', record)
     } else {
       const count = stockQuantity(quantity.value)
       const label = newCategory.value.trim()
@@ -88,8 +88,8 @@ async function save() {
         quantity: quantity.value.trim() || row ? count : undefined,
         revision: row?.revision, remove_photo: !!row?.photo_url && !photos.value.length }, photos.value[0]?.file, row?.id)
       showSuccessToast('备件已保存')
+      emit('saved')
     }
-    emit('saved')
   } catch (cause) { error.value = errorMessage(cause) }
   finally { busy.value = false }
 }

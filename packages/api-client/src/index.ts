@@ -1,4 +1,4 @@
-import type { WarehouseArrival, WarehouseArrivalInput, WarehouseArrivalPage, WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockPage } from '@mes/shared-types'
+import type { WarehouseArrival, WarehouseArrivalInput, WarehouseArrivalPage, WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockDetail, WarehouseStockPage } from '@mes/shared-types'
 import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
 import type { ProductionOverview, ProductionOrderOption, WorkOrderIssue, WorkOrderIssueCreate, WorkOrderIssueUpdate, ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionUnit } from '@mes/shared-types'
 import type { RouteAssetResult, RouteCopy, RouteCreate, RouteIssue, RouteSummary, RouteUpdate, RouteValidation, RouteView } from '@mes/shared-types'
@@ -250,6 +250,7 @@ export const assembly = {
 }
 
 export const warehouse = {
+  spare: (id: number) => request<WarehouseStockDetail>(`/warehouse/spares/${id}`),
   arrivals: (query: URLSearchParams) => request<WarehouseArrivalPage>(`/warehouse/arrivals?${query}`),
   register: (body: WarehouseArrivalInput, photos: File[]) => {
     const form = new FormData()
@@ -286,4 +287,38 @@ export function stockQuantity(input: string) {
 
 export function arrivalQuantity(row: WarehouseArrival) {
   return row.quantity ? [row.quantity.includes('.') ? row.quantity.replace(/\.?0+$/, '') : row.quantity, row.unit].join(' ').trim() : '—'
+}
+
+const warehouseTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium',
+})
+
+export type WarehouseDetails = {
+  title: string
+  name: string
+  photos: string[]
+  fields: Record<string, string | number | null>
+}
+
+export async function warehouseDetails(row: WarehouseStock | WarehouseArrival): Promise<WarehouseDetails> {
+  if ('photo_urls' in row) {
+    return {
+      title: '到货详情', name: row.name, photos: row.photo_urls,
+      fields: {
+        登记编号: row.id, 规格型号: row.specification, 到货数量: arrivalQuantity(row), 单位: row.unit,
+        供应商: row.supplier, 快递单号: row.tracking_number, 登记人: row.operator_name,
+        到货时间: warehouseTime.format(new Date(row.created_at)), 备注: row.note,
+      },
+    }
+  }
+  const stock = await warehouse.spare(row.id)
+  return {
+    title: '备件详情', name: stockName(stock), photos: stock.photo_url ? [stock.photo_url] : [],
+    fields: {
+      备件编号: stock.id, 分类: stock.category_name || '未分类', 规格型号: stock.specification,
+      库存数量: stock.quantity, 货架: stock.rack, 层号: stock.level, 位号: stock.slot,
+      登记人: stock.operator_name, 登记时间: stock.created_at ? warehouseTime.format(new Date(stock.created_at)) : null,
+      最后更新: warehouseTime.format(new Date(stock.updated_at)),
+    },
+  }
 }

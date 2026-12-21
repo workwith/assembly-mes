@@ -305,3 +305,5 @@ select:disabled, input:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.warehouse-table .el-table__row { cursor: pointer; }
