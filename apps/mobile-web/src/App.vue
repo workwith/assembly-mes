@@ -7,6 +7,8 @@ import AssemblyDiagram from './AssemblyDiagram.vue'
 import AssemblyWorkspace from './AssemblyWorkspace.vue'
 
 const WarehouseWorkspace = defineAsyncComponent(() => import('./WarehouseWorkspace.vue'))
+const PickingWorkspace = defineAsyncComponent(() => import('./PickingWorkspace.vue'))
+const showPicking = ref(false)
 const showWarehouse = ref(false)
 const profile = ref<Profile | null>(null)
 const ready = ref(false)
@@ -66,6 +68,7 @@ function changePassword() {
 function logout() {
   return run(async () => {
     await api.logout()
+    showPicking.value = false
     showWarehouse.value = false
     profile.value = null
   })
@@ -114,15 +117,20 @@ function logout() {
         <p class="login-help">忘记密码？请联系管理员重置</p>
       </section>
       <template v-else>
-        <nav v-if="profile.permissions.includes('warehouse.manage') && profile.permissions.includes('production.mobile.read')"
+        <nav v-if="profile.permissions.includes('warehouse.manage') || profile.roles.includes('assembler')"
           class="workspace-switch" aria-label="选择工作台">
-          <van-button block size="small" :type="showWarehouse ? 'default' : 'primary'" @click="showWarehouse = false">装配工作台</van-button>
-          <van-button block size="small" :type="showWarehouse ? 'primary' : 'default'" @click="showWarehouse = true">库房工作台</van-button>
+          <van-button v-if="profile.permissions.includes('production.mobile.read')" block size="small"
+            :type="showWarehouse || showPicking ? 'default' : 'primary'" @click="showPicking = showWarehouse = false">装配工作台</van-button>
+          <van-button v-if="profile.permissions.includes('warehouse.manage')" block size="small"
+            :type="!showPicking && (showWarehouse || !profile.permissions.includes('production.mobile.read')) ? 'primary' : 'default'"
+            @click="showPicking = false; showWarehouse = true">库房工作台</van-button>
+          <van-button block size="small" :type="showPicking ? 'primary' : 'default'" @click="showPicking = true">工单领料</van-button>
         </nav>
+        <PickingWorkspace v-if="showPicking" />
         <WarehouseWorkspace v-if="profile.permissions.includes('warehouse.manage')"
-          v-show="showWarehouse || !profile.permissions.includes('production.mobile.read')" :key="'warehouse-' + profile.id" />
-        <div v-if="profile.permissions.includes('production.mobile.read')" v-show="!showWarehouse">
-          <AssemblyWorkspace :key="profile.id" :profile="profile" />
+          v-show="!showPicking && (showWarehouse || !profile.permissions.includes('production.mobile.read'))" :key="'warehouse-' + profile.id" />
+        <div v-if="profile.permissions.includes('production.mobile.read')" v-show="!showWarehouse && !showPicking">
+          <AssemblyWorkspace :visible="!showWarehouse && !showPicking" :key="profile.id" :profile="profile" />
         </div>
       </template>
       <van-popup v-if="profile" v-model:show="changing" position="bottom" round safe-area-inset-bottom

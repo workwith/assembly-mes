@@ -15,6 +15,7 @@ const RoutingPanel = defineAsyncComponent({
   loader: () => import('./RoutingPanel.vue'),
 })
 const ProductionPanel = defineAsyncComponent(() => import('./ProductionPanel.vue'))
+const PickingPanel = defineAsyncComponent(() => import('./PickingPanel.vue'))
 const WarehouseStock = defineAsyncComponent(() => import('./WarehouseStock.vue'))
 const auth = useAuth()
 const ready = ref(false)
@@ -49,6 +50,7 @@ const links = [
   { id: 'audit', label: '操作日期', icon: DocumentChecked, permission: 'audit.read' },
   { id: 'receiving', label: '到货管理', icon: Document, permission: 'warehouse.manage', group: 'warehouse' },
   { id: 'inventory', label: '库存管理', icon: Box, permission: 'warehouse.manage', group: 'warehouse' },
+  { id: 'picking', label: '领料管理', icon: DocumentChecked, permission: 'warehouse.manage', group: 'warehouse' },
 ] as const
 type Page = typeof links[number]['id']
 
@@ -206,6 +208,7 @@ function changePassword() {
         <BomPanel v-else-if="currentPage.id === 'bom'" />
         <RoutingPanel v-else-if="currentPage.id === 'routing'" />
         <ProductionPanel v-else-if="currentPage.id === 'production'" />
+        <PickingPanel v-else-if="currentPage.id === 'picking'" />
         <WarehouseStock v-else-if="currentPage.id === 'inventory'" />
         <WarehouseArrivals v-else-if="currentPage.id === 'receiving'" />
         <AuditPanel v-else />

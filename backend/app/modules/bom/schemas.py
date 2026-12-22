@@ -27,6 +27,7 @@ class ColumnMap(BaseModel):
 
 
 class Mapping(BaseModel):
+    craftsman: bool = False
     model_config = ConfigDict(extra="forbid")
 
     sheet: Text

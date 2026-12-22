@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { ApiError, assembly, errorMessage } from '@mes/api-client'
+import { ApiError, assembly, picking, errorMessage } from '@mes/api-client'
 import type { AssemblyPart, AssemblyReceipt, AssemblyTask } from '@mes/shared-types'
 import { showConfirmDialog, showImagePreview } from 'vant'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { accessDraft, compactPhoto, submissionKey, type Action, type Draft, type DraftInput, type TaskDraft } from './assemblyDraft'
 import './assembly.css'
 
-const props = defineProps<{ user: number, unit: number, task: number }>()
+const props = defineProps<{ user: number, unit: number, task: number, visible: boolean }>()
 const emit = defineEmits<{ device: [identifier: string, completedTask?: number] }>()
 const key = `${props.user}:${props.unit}:${props.task}`
 const data = ref<AssemblyTask>()
+const pickHint = ref('')
+watch(() => props.visible && data.value?.device.work_order_id, async order => {
+  if (!order) return
+  try {
+    const lines = await picking.lines(order, props.unit)
+    pickHint.value = lines.some(r => !r.option && Number(r.remaining) > 0) ? '设备尚未领齐，仍可装配' : ''
+  } catch { pickHint.value = '领料状态暂不可用' }
+}, { immediate: true })
 const requirement = ref<number>()
 const part = computed(() => data.value?.parts.find(item => item.requirement.id === requirement.value))
 const groups = computed(() => {
@@ -350,6 +358,7 @@ async function submit(action?: Action, photoChange?: { id: number, file?: File }
     </section>
     <template v-if="data">
       <section class="card task-guidance" aria-label="工序指导">
+        <p v-if="pickHint" style="color:#995100">{{ pickHint }}</p>
         <p class="task-code">{{ data.task.snapshot.code }}</p>
         <p v-if="data.device.order_status !== 'issued'">工单当前不可执行。</p>
         <template v-if="data.prerequisites.length">

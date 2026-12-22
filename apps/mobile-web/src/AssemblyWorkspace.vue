@@ -5,7 +5,7 @@ import type { AssemblyTaskItem, Profile } from '@mes/shared-types'
 import { ref } from 'vue'
 import AssemblyTask from './AssemblyTask.vue'
 
-const { profile } = defineProps<{ profile: Profile }>()
+const { profile, visible } = defineProps<{ profile: Profile, visible: boolean }>()
 const mode = ref<'home' | 'mine' | 'device' | 'task'>('home')
 const selectedSerial = ref('')
 const serial = ref('')
@@ -124,7 +124,7 @@ function showMine() {
       </button>
       <van-button v-if="mode === 'mine' && more" block :loading="pending" @click="list(false)">查看更多任务</van-button>
     </section>
-    <AssemblyTask v-else-if="mode === 'task' && last" :key="last.task" :user="profile.id" :unit="last.unit" :task="last.task"
+    <AssemblyTask :visible="visible" v-else-if="mode === 'task' && last" :key="last.task" :user="profile.id" :unit="last.unit" :task="last.task"
       @device="resolve" />
   </template>
   <p v-if="pending" role="status" class="muted">正在读取…</p>

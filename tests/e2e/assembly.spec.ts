@@ -28,7 +28,7 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
       model_id: String(model.id), version_code: 'BASE',
       configuration: JSON.stringify({
         sheet: 'Sheet1', header_row: 1, hierarchy: 'markers', marker_columns: ['B', 'C', 'D', 'E', 'F', 'G'], default_unit: '件',
-        columns: { name: 'O', fallback_name: 'H', material_key: 'H', code: 'P', specification: 'M', quantity: 'U', position: 'A', source_total: 'K', material_grade: 'AF' },
+        craftsman: true, columns: { name: 'S', code: 'R', specification: 'M', quantity: 'U', position: 'A', source_total: 'K', material_grade: 'AF' },
       }),
       file: { name: 'fixture.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: readFileSync(sample) },
     } })
@@ -114,7 +114,35 @@ test('手机按设备编号查找真实 BOM 工单，分次安装、照片、弱
       await expect(phone.getByRole('heading', { name: '移动工作台' })).toBeVisible()
       await expect(phone.getByText(user.name)).toBeVisible()
     }
+    const keeper = await req.post('/api/v1/users', { headers, data: {
+      username: 'keeper-' + suffix, display_name: '同行库管', password: 'temporary', roles: ['warehouse'], team_id: null,
+    } })
+    expect(keeper.ok()).toBeTruthy()
     await login(page, worker)
+    await page.getByRole('button', { name: '工单领料' }).click()
+    await page.getByLabel('选择领料工单').selectOption(String(order.id))
+    await page.getByLabel('领料设备').selectOption(code + '-001')
+    await page.locator('.picks summary').first().click()
+    await page.locator('.picks .entry').first().click()
+    await page.getByLabel('同行人员').selectOption(String((await keeper.json()).id))
+    await page.getByLabel('本次数量').fill('1')
+    await page.getByPlaceholder('备注（选填）').fill('仓库验收')
+    await page.getByRole('button', { name: '确认领料' }).click()
+    await expect(page.getByText('已登记', { exact: true })).toBeVisible()
+    await expect(page.locator('.picks summary').first()).toContainText('已领 1 /')
+    await expect(page.getByText('已登记', { exact: true })).toBeHidden()
+    await expect(page.locator('.picks summary')).toHaveCount(56)
+    await page.screenshot({ path: testInfo.outputPath('mobile-picking.png') })
+    const desktop = await apiContext.newPage()
+    await desktop.setViewportSize({ width: 1440, height: 900 })
+    await desktop.goto('/#/picking')
+    await expect(desktop.getByRole('heading', { name: '领料管理' })).toBeVisible()
+    await desktop.locator('.el-table__expand-icon').first().click()
+    await expect(desktop.getByText(/仓库验收/).first()).toBeVisible()
+    await expect.poll(() => desktop.locator('.el-table img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await desktop.screenshot({ path: testInfo.outputPath('admin-picking.png') })
+    await desktop.close()
+    await page.getByRole('button', { name: '装配工作台' }).click()
     await expect(page.locator('header.mobile-topbar').getByRole('button', { name: '退出登录' })).toBeVisible()
     await expect(page.getByRole('button', { name: '退出登录' })).toHaveCount(1)
     await expect(page.getByRole('button', { name: /扫码/ })).toHaveCount(0)

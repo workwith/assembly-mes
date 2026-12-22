@@ -8,7 +8,7 @@ export type CreateUser = Schemas['CreateUser']
 export type Team = Schemas['TeamView']
 export type Role = Schemas['RoleView']
 export type AuditEvent = Schemas['AuditView']
-export type BomMapping = Schemas['Mapping']
+export type BomMapping = Schemas['Mapping'] & { craftsman?: boolean }
 export type BomProduct = Schemas['ProductView']
 export type BomVersion = Schemas['VersionView']
 export type BomNode = Schemas['NodeView']
@@ -60,3 +60,30 @@ export type WarehouseArrival = Schemas['ArrivalView']
 export type WarehouseArrivalPage = Schemas['ArrivalPage']
 export type WarehouseArrivalInput = Omit<WarehouseArrival, 'id' | 'operator_id' | 'operator_name' | 'created_at' | 'photo_urls'>
   & { request_key: string }
+
+export interface PickOptions {
+  orders: { id: number; name: string; status: string }[]
+  partners: { id: number; name: string }[]
+}
+
+export interface PickLine {
+  id: number
+  device: string
+  position: string
+  group: string
+  code: string | null
+  name: string | null
+  spec: string | null
+  grade: string | null
+  config: string
+  unit: string
+  required: string
+  picked: string
+  remaining: string
+  shortage: string
+  option: boolean
+  whole: boolean
+  image: string | null
+  history: { id: number; actor: string; partner: string; time: string; kind: 'pick' | 'short'
+    quantity: string; note: string; photo: string | null }[]
+}

@@ -350,3 +350,21 @@ def test_standard_identity_columns_can_all_be_empty():
     assert all(node.name == "" and node.code is None for node in result.nodes)
     assert len({node.material_key for node in result.nodes}) == 3
     assert result.nodes[1].material_grade == "316L"
+
+
+def test_craftsman_configurations_and_subtotals():
+    mapping = Mapping(sheet="Sheet1", craftsman=True, hierarchy="markers", marker_columns=list("BCDEFG"),
+                      columns=dict(name="S", code="R", position="A", quantity="U", source_total="K",
+                                   specification="M", material_grade="AF"), default_unit="件")
+    parsed = parse_import(find_sample().read_bytes(), mapping)
+    assert parsed.report.error_count == 0
+    assert parsed.report.material_count == 65
+    assert parsed.report.images_mapped == 69
+    assert {i.code for i in parsed.report.issues} == {"CHECK_DRAWING"}
+    parents = {p.parent for p in parsed.nodes}
+    leaves = [p for p in parsed.nodes if p.position not in parents]
+    assert len(leaves) == 60 and sum(p.cumulative for p in leaves) == 110
+    screws = [p for p in leaves if p.row in (7, 14, 47, 68)]
+    assert len({p.material_key for p in screws}) == 3
+    assert screws[0].material_key == screws[1].material_key
+    assert screws[0].cumulative + screws[1].cumulative == 13

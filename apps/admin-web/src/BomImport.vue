@@ -17,6 +17,8 @@ const recognized = ref(false)
 const canImport = computed(() =>
   preview.value?.selected_sheet === sheet.value && inspectedRow.value === headerRow.value,
 )
+const craftsman = computed(() => recognized.value && preview.value?.columns.J === '$数量小计'
+  && preview.value?.columns.AG === '$配置名' && columns.quantity === 'U')
 const hierarchy = ref<BomMapping['hierarchy']>('level')
 const baseLevel = ref(0)
 const markerColumns = ref('')
@@ -134,6 +136,7 @@ function submit() {
     if (hierarchy.value !== 'level') delete optional.level
     if (hierarchy.value !== 'parent') delete optional.parent
     const mapping: BomMapping = {
+      craftsman: craftsman.value,
       sheet: sheet.value,
       header_row: headerRow.value,
       hierarchy: hierarchy.value,
@@ -170,7 +173,7 @@ function submit() {
       <label>版本号<el-input v-model="versionCode" required maxlength="200" :disabled="busy" placeholder="例如 V1" /></label>
     </div>
     <template v-if="preview">
-      <el-alert v-if="recognized" title="已识别标准 BOM 格式。名称取 S 列，物料编码取 R 列，材质取 AF 列。"
+      <el-alert v-if="recognized" :title="craftsman ? '已识别标准 BOM 格式 · 大国工匠级别表。优先图号和文件名，按配置区分，J 列核对数量。下方为原始属性。' : '已识别标准 BOM 格式。名称取 S 列，物料编码取 R 列，材质取 AF 列。'"
         type="success" show-icon :closable="false" role="status" />
       <el-alert v-else title="请核对下方导入设置，或复用已有版本的映射。" type="info" show-icon :closable="false" />
       <el-table v-if="recognized && preview.identity_sample.length" :data="preview.identity_sample" size="small"

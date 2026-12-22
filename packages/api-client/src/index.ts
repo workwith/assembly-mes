@@ -1,3 +1,4 @@
+import type { PickLine, PickOptions } from '@mes/shared-types'
 import type { WarehouseArrival, WarehouseArrivalInput, WarehouseArrivalPage, WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockDetail, WarehouseStockPage } from '@mes/shared-types'
 import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
 import type { ProductionOverview, ProductionOrderOption, WorkOrderIssue, WorkOrderIssueCreate, WorkOrderIssueUpdate, ProductionChange, ProductionConfigProposal, ProductionDevice, ProductionOrder, ProductionOrderCreate, ProductionOrderUpdate, ProductionUnit } from '@mes/shared-types'
@@ -6,6 +7,8 @@ import type { BomMapping, BomNode, BomNodeDetail, BomProduct, BomVersion, Workbo
 import type { AuditEvent, CreateUser, Profile, Role, Team, User, UserSettings } from '@mes/shared-types'
 
 const messages: Record<string, string> = {
+  PICK_CONFLICT: '领料状态或数量已变化，请刷新清单核对。',
+  PICK_PARTNER: '请选择另一位在岗的装配员或库房人员。',
   UNAUTHENTICATED: '请登录后再试。',
   AUDIT_INVALID_DATES: '结束日期不能早于开始日期。',
   WORK_ORDER_ISSUE_NOT_FOUND: '找不到该问题，请刷新。',
@@ -322,4 +325,32 @@ export async function warehouseDetails(row: WarehouseStock | WarehouseArrival): 
       最后更新: warehouseTime.format(new Date(stock.updated_at)),
     },
   }
+}
+
+const pickPath = '/warehouse/picking'
+export const picking = {
+  options: () => request<PickOptions>(pickPath),
+  lines: (order: number, unit?: number) =>
+    request<PickLine[]>(pickPath + '/orders/' + order + (unit ? '?unit_id=' + unit : '')),
+  register: (form: FormData) => request<{ id: number }>(pickPath + '/records', 'POST', form),
+}
+
+export function groupPicks(rows: PickLine[]) {
+  const groups = new Map<string, PickLine[]>()
+  for (const row of rows) {
+    const group = groups.get(row.group) ?? []
+    group.push(row)
+    groups.set(row.group, group)
+  }
+  return Array.from(groups.values(), lines => {
+    function sum(field: 'required' | 'picked' | 'shortage') {
+      const scale = Math.max(...lines.map(x => x[field].split('.')[1]?.length ?? 0))
+      const total = lines.reduce((n, x) => {
+        const [whole, fraction = ''] = x[field].split('.')
+        return n + BigInt(whole + fraction.padEnd(scale, '0'))
+      }, 0n).toString().padStart(scale + 1, '0')
+      return scale ? (total.slice(0, -scale) + '.' + total.slice(-scale)).replace(/\.?0+$/, '') : total
+    }
+    return { part: lines[0], lines, required: sum('required'), picked: sum('picked'), shortage: sum('shortage') }
+  })
 }

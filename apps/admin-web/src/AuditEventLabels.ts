@@ -1,4 +1,6 @@
 export const auditLabels: Record<string, string> = {
+  'warehouse.pick': '领料登记',
+  'warehouse.short': '缺料登记',
   'auth.login': '登录',
   'auth.logout': '退出登录',
   'auth.password_changed': '修改密码',

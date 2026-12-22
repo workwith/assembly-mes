@@ -70,3 +70,26 @@ class ArrivalPhoto(Base):
     object_key: Mapped[str] = mapped_column(String(180), unique=True)
     content_type: Mapped[str] = mapped_column(String(60))
     size: Mapped[int]
+
+
+class PickRecord(Base):
+    __tablename__ = "pick_record"
+    __table_args__ = (
+        CheckConstraint("quantity > 0 AND quantity < 'Infinity'::numeric", name="ck_pick_quantity"),
+        CheckConstraint("kind IN ('pick','short')", name="ck_pick_kind"),
+        UniqueConstraint("actor_id", "request_key", name="uq_pick_request"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    requirement_id: Mapped[int] = mapped_column(ForeignKey("unit_material_requirement.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    quantity: Mapped[Decimal] = mapped_column(Numeric)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    partner_id: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    request_key: Mapped[str] = mapped_column(String(36))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(String(500))
+    object_key: Mapped[str | None] = mapped_column(String(160))
+    content_type: Mapped[str | None] = mapped_column(String(30))
+    size: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -68,6 +68,11 @@ def material_identity(code: str, reference: str, name: str, specification: str, 
 def parse_import(content: bytes, mapping: Mapping) -> ImportData:
     with open_workbook(content) as workbook:
         sheet = workbook.read_sheet(mapping.sheet)
+    if mapping.craftsman:
+        header = sheet.rows.get(mapping.header_row, {})
+        for col, label in {"H": "$文件名", "J": "$数量小计", "U": "$本级别数量", "AG": "$配置名"}.items():
+            if col not in header or header[col].value.strip() != label:
+                raise WorkbookError(f"大国工匠级别表缺少 {col} 列 {label}")
     rows = sorted(row for row in sheet.rows if row > mapping.header_row)
     if len(rows) > MAX_NODES:
         raise WorkbookError(f"BOM 工作表最多接受 {MAX_NODES} 行数据。")
@@ -86,7 +91,7 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
     used_columns = {c for c in mapped_cols.values() if c} | set(mapping.marker_columns)
     required_cols = {c for key, c in mapped_cols.items() if c and (key, c) not in {("name", "S"), ("code", "R")}}
     required_cols.update(mapping.marker_columns)
-    workbook_key = hashlib.sha256(content).hexdigest() if columns.code == "R" else None
+    workbook_key = hashlib.sha256(content).hexdigest() if mapping.craftsman or columns.code == "R" else None
     real_cols = {c for row in sheet.rows.values() for c in row}
     for column in sorted(required_cols - real_cols):
         issue("error", "MISSING_COLUMN", f"映射列 {column} 在该工作表中没有数据。")
@@ -151,7 +156,27 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
             except ValueError:
                 issue("warning", "INVALID_SOURCE_TOTAL", "原表总量无法作为有效数量核对。", row, columns.source_total)
         specification = get(columns.specification)
-        if workbook_key and not code:
+        if mapping.craftsman:
+            filename, config, drawing = get("H"), get("AG"), get("N")
+            if not re.fullmatch(r"(?=.*[0-9])[\w.-]{3,}", drawing):
+                drawing = ""
+            match = re.match(r"^([^\s_]+-[^\s_]*\d)[_\s]+(.+)$", filename)
+            code = drawing or (match[1] if match else "")
+            name = (match[2] if match else filename) or name or get("O")
+            if not name or len(name) > 1000 or CONTROL.search(name):
+                issue("error", "INVALID_FILENAME", "请检查零件名称及文件名。", row, "H")
+            if not code:
+                issue("warning", "CHECK_DRAWING", "无可靠图号，按源文件和配置区分，请核对。", row, "H")
+            if not config:
+                issue("warning", "CHECK_CONFIG", "缺少配置，按位置独立处理。", row, "AG")
+            source_key = code or (workbook_key, get("T"))
+            if not (code or get("T")) or not config:
+                source_key = (workbook_key, position)
+            identity = hashlib.sha256(json.dumps(
+                ["craftsman", source_key, config, specification, get(columns.material_grade), unit]
+            ).encode()).hexdigest()
+            specification = " · ".join(filter(None, (config, specification)))
+        elif workbook_key and not code:
             identity = hashlib.sha256(json.dumps(("uncoded-position", workbook_key, mapping.sheet, position),
                                          ensure_ascii=False).encode()).hexdigest()
         else:
@@ -204,7 +229,14 @@ def parse_import(content: bytes, mapping: Mapping) -> ImportData:
         for part in nodes:
             parent = by_position.get(part.parent)
             part.cumulative = parent.cumulative * part.quantity if parent else part.quantity
-            if part.source_total is not None and part.source_total != part.cumulative:
+            if mapping.craftsman:
+                try:
+                    subtotal = Decimal(sheet.rows[part.row]["J"].value.strip())
+                    if not subtotal.is_finite() or subtotal != part.cumulative:
+                        raise ValueError
+                except (KeyError, InvalidOperation, ValueError):
+                    issue("error", "SUBTOTAL_MISMATCH", f"数量小计缺失或与父链计算值 {part.cumulative:f} 不符。", part.row, "J")
+            elif part.source_total is not None and part.source_total != part.cumulative:
                 issue("warning", "SOURCE_TOTAL_MISMATCH",
                       f"原表总量 {part.source_total:f}，按父链计算为 {part.cumulative:f}。", part.row, columns.source_total)
 
