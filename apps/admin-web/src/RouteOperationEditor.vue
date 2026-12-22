@@ -2,9 +2,10 @@
 import { Link, Paperclip, Picture, Plus, Upload } from '@element-plus/icons-vue'
 import type { BomNode, OperationMedia, RouteAsset, RouteOperation } from '@mes/shared-types'
 import { computed, ref } from 'vue'
+import RoutePartThumbnail from './RoutePartThumbnail.vue'
 
 const props = defineProps<{
-  operation: RouteOperation, operations: RouteOperation[], nodes: BomNode[],
+  operation: RouteOperation, operations: RouteOperation[], nodes: BomNode[], bomVersion: number,
   assets: RouteAsset[], readonly: boolean, busy: boolean,
 }>()
 const emit = defineEmits<{ choose: ['material' | 'media'], upload: [File], remove: [] }>()
@@ -78,10 +79,15 @@ function reuseUpload(id: number) {
       <p class="route-helper">安装量按单台设备分配。勾选必拍的位置，装齐后须留一张实拍照。</p>
       <p v-if="!operation.materials?.length" class="route-muted">暂无用料关联。</p>
       <div v-for="(material, index) in operation.materials" :key="material.bom_item_id" class="route-material">
-        <div>
-          <strong>{{ nodeById.get(material.bom_item_id)?.name || '未填写名称' }}</strong>
-          <small>位置 {{ nodeById.get(material.bom_item_id)?.position_key }} · 单台需求
-            {{ nodeById.get(material.bom_item_id)?.unit_quantity }} {{ nodeById.get(material.bom_item_id)?.unit }}</small>
+        <div class="route-part-summary">
+          <RoutePartThumbnail :key="`${bomVersion}-${material.bom_item_id}`" :version="bomVersion"
+            :node="nodeById.get(material.bom_item_id)" />
+          <div>
+            <strong>{{ nodeById.get(material.bom_item_id)?.name || '未填写名称' }}</strong>
+            <small>位置 {{ nodeById.get(material.bom_item_id)?.position_key }} · 单台需求
+              {{ nodeById.get(material.bom_item_id)?.unit_quantity }} {{ nodeById.get(material.bom_item_id)?.unit }}</small>
+            <small>{{ [nodeById.get(material.bom_item_id)?.specification, nodeById.get(material.bom_item_id)?.material_grade].filter(Boolean).join(' · ') }}</small>
+          </div>
         </div>
         <div class="route-material-controls">
           <el-tag v-if="material.purpose !== 'install'" type="info">历史参考</el-tag>

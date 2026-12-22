@@ -419,7 +419,7 @@ function issueTitle(issue: RouteIssue) {
             <label>路线名称<el-input v-model="route.name" maxlength="200" :disabled="readOnly || loading" /></label>
             <label>路线描述<el-input v-model="route.description" maxlength="4000" :disabled="readOnly || loading" /></label>
           </div>
-          <RouteOperationEditor v-if="active" :operation="active" :operations="operations" :nodes="nodes"
+          <RouteOperationEditor v-if="active" :bom-version="route.bom_version_id" :operation="active" :operations="operations" :nodes="nodes"
             :assets="route.assets" :readonly="readOnly" :busy="loading"
             @choose="pickerMode = $event; error = ''" @upload="upload" @remove="removeOpen = true" />
         </section>

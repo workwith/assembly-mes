@@ -149,6 +149,7 @@ export const bom = {
   createModel: (code: string, name: string) => request<BomProduct>('/bom/models', 'POST', { code, name }),
   versions: (id: number) => request<BomVersion[]>(`/bom/models/${id}/versions`),
   nodes: (id: number) => request<BomNode[]>(`/bom/versions/${id}/nodes`),
+  nodeMedia: (version: number, id: number) => request<BomNodeDetail['media']>(`/bom/versions/${version}/nodes/${id}/media`),
   node: (version: number, id: number) => request<BomNodeDetail>(`/bom/versions/${version}/nodes/${id}`),
   publish: (id: number) => request<BomVersion>(`/bom/versions/${id}/publish`, 'POST'),
   discard: (id: number) => request<void>(`/bom/versions/${id}`, 'DELETE'),

@@ -54,3 +54,5 @@
   .route-picker, .route-header-fields { grid-template-columns: minmax(0, 1fr); }
   .route-context { flex-wrap: wrap; }
 }
+
+.route-part-summary { display: flex; align-items: center; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }

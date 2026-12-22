@@ -65,6 +65,20 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
     }
     await picker.getByRole('button', { name: action, exact: true }).click()
   }
+  async function previewMaterial() {
+    const thumb = page.getByRole('button', { name: /放大 .*外筒母扣接头 零件截图/ })
+    await page.locator('.route-material').first().scrollIntoViewIfNeeded()
+    await expect(thumb).toBeVisible()
+    await expect.poll(() => thumb.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    const url = await thumb.locator('img').getAttribute('src')
+    await thumb.click()
+    const viewer = page.locator('.el-image-viewer__wrapper')
+    await expect(viewer).toBeVisible()
+    await expect(viewer.locator('img').first()).toHaveAttribute('src', url!)
+    await viewer.locator('.el-image-viewer__close').click()
+    await expect(viewer).toBeHidden()
+  }
+
   await add('安装接头')
   await page.getByLabel('工位').fill('装配工位 A')
   await page.getByLabel('装配指导', { exact: true }).fill('按位置检查配合面，确认安装量后拍照。')
@@ -76,6 +90,7 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
   await page.getByRole('button', { name: '关联 BOM 零件' }).click()
   await choosePart('选择 BOM 安装位置', '关联该位置')
   await expect(page.getByRole('combobox', { name: '用途', exact: true })).toHaveCount(0)
+  await previewMaterial()
   await page.getByLabel('安装分配量').fill('1')
   await page.getByLabel('本零件装配指导', { exact: true }).fill('让接头标记朝向导轨。')
   await page.getByText('必须拍照', { exact: true }).click()
@@ -130,6 +145,8 @@ test('从已发布 BOM 创建工艺，分配零件、配置并行依赖并发布
   await expect(page.getByLabel('工序名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '添加工序' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '删除草稿' })).toHaveCount(0)
+  await previewMaterial()
+  await page.locator('.route-material').first().screenshot({ path: testInfo.outputPath('published-material.png') })
   await page.getByRole('button', { name: '修订工艺' }).click()
   await expect(page.getByText('修订草稿已打开')).toBeVisible()
   await expect(page.getByRole('region', { name: '当前工艺版本' })).toContainText('V2')
