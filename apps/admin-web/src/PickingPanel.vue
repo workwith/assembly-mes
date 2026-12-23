@@ -26,20 +26,9 @@ async function exportBom() {
     const orderName = orders.value.find(item => item.id === order.value)?.name || order.value
     const filename = ['领料BOM', orderName, device.value].filter(Boolean).join('_')
       .replace(/[\\/:*?"<>|]/g, '_')
-    const data = groups.value.map(({ part, required }) => {
-      // Excel 仅保留 15 位有效数字，超长数量以文本保存。
-      const digits = required.replace('.', '').replace(/^0+|0+$/g, '')
-      const quantity = digits.length > 15 ? required : Number(required)
-      return [part.name, part.code, part.spec || part.config, quantity]
-    })
-    const { default: writeExcelFile } = await import('write-excel-file/browser')
-    await writeExcelFile([
-      ['名称', '图号', '规格', '数量'].map(value => ({ value, fontWeight: 'bold' as const })),
-      ...data,
-    ], {
-      sheet: '领料BOM',
-      columns: [32, 32, 40, 18].map(width => ({ width })),
-    }).toFile(filename + '.xlsx')
+    const selected = groups.value
+    const { downloadPickingBom } = await import('./pickingExcel')
+    await downloadPickingBom(selected, filename)
   } catch (e) {
     error.value = '领料 BOM 导出失败：' + errorMessage(e)
   } finally {
