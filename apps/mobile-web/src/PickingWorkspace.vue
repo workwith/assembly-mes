@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { showImagePreview, showSuccessToast, Popup as VanPopup } from 'vant'
-import { errorMessage, groupPicks, picking } from '@mes/api-client'
+import { ApiError, errorMessage, groupPicks, picking } from '@mes/api-client'
 import type { PickLine, PickOptions } from '@mes/shared-types'
 import { compactPhoto, submissionKey } from './assemblyDraft'
 
@@ -49,6 +49,7 @@ function open(line: PickLine) {
 
 async function save() {
   if (busy.value || !selected.value || !partner.value) return
+  let submitted = false
   busy.value = true
   error.value = ''
   try {
@@ -57,13 +58,23 @@ async function save() {
       quantity: quantity.value, kind: kind.value, note: note.value }
     for (const [field, value] of Object.entries(fields)) body.set(field, String(value))
     if (photo.value) body.set('photo', await compactPhoto(photo.value))
+    submitted = true
     await picking.register(body)
     selected.value = undefined
     whole.value = false
     showSuccessToast('已登记')
     await load()
-  } catch (e) { error.value = errorMessage(e) + ' 若结果不明，请刷新核对记录。' }
-  finally { busy.value = false }
+  } catch (e) {
+    if (!submitted) {
+      error.value = '照片处理失败，尚未提交。请更换照片后重试。'
+    } else if (e instanceof ApiError && e.status === 413) {
+      error.value = '照片过大，本次未登记。请换用不超过 4 MiB 的照片后重试。'
+    } else if (e instanceof ApiError && e.status < 500 && e.status !== 408) {
+      error.value = errorMessage(e)
+    } else {
+      error.value = '未能确认登记结果。请返回清单刷新，核对该位置的登记记录后再操作。'
+    }
+  } finally { busy.value = false }
 }
 </script>
 
