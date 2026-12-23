@@ -11,11 +11,41 @@ const device = ref('')
 const search = ref('')
 const shortOnly = ref(false)
 const busy = ref(false)
+const exporting = ref(false)
 const error = ref('')
 const scoped = computed(() => rows.value.filter(r => !r.option && (!device.value || r.device === device.value)))
 const groups = computed(() => groupPicks(scoped.value.filter(r =>
   (!shortOnly.value || Number(r.shortage)) && [r.name, r.code, r.spec, r.config, r.position].join(' ')
     .toLowerCase().includes(search.value.trim().toLowerCase()))))
+
+async function exportBom() {
+  if (!groups.value.length || exporting.value) return
+  exporting.value = true
+  error.value = ''
+  try {
+    const orderName = orders.value.find(item => item.id === order.value)?.name || order.value
+    const filename = ['领料BOM', orderName, device.value].filter(Boolean).join('_')
+      .replace(/[\\/:*?"<>|]/g, '_')
+    const data = groups.value.map(({ part, required }) => {
+      // Excel 仅保留 15 位有效数字，超长数量以文本保存。
+      const digits = required.replace('.', '').replace(/^0+|0+$/g, '')
+      const quantity = digits.length > 15 ? required : Number(required)
+      return [part.name, part.code, part.spec || part.config, quantity]
+    })
+    const { default: writeExcelFile } = await import('write-excel-file/browser')
+    await writeExcelFile([
+      ['名称', '图号', '规格', '数量'].map(value => ({ value, fontWeight: 'bold' as const })),
+      ...data,
+    ], {
+      sheet: '领料BOM',
+      columns: [32, 32, 40, 18].map(width => ({ width })),
+    }).toFile(filename + '.xlsx')
+  } catch (e) {
+    error.value = '领料 BOM 导出失败：' + errorMessage(e)
+  } finally {
+    exporting.value = false
+  }
+}
 
 async function load() {
   busy.value = true
@@ -33,6 +63,8 @@ onMounted(load)
 
 <template>
   <PageHeading title="领料管理" description="按工单汇总，展开查看设备、安装位置与双方登记记录。领料不扣库存。">
+    <el-button type="primary" :loading="exporting" :disabled="busy || !groups.length"
+      title="按当前筛选导出，数量为应领合计" @click="exportBom">导出领料 BOM</el-button>
     <el-button :loading="busy" @click="load">刷新</el-button>
   </PageHeading>
   <el-alert v-if="error" type="error" :title="error" />
