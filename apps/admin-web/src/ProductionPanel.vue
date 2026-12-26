@@ -15,6 +15,11 @@ import './production.css'
 
 type Action = 'issue' | 'pause' | 'resume' | 'close'
 const actionLabels: Record<Action, string> = { issue: '下达工单', pause: '暂停工单', resume: '恢复工单', close: '关闭工单' }
+const props = defineProps<{ mode: string }>()
+const browsing = computed(() => props.mode !== 'production')
+const title = computed(() => props.mode === 'trace' ? '装配追溯' : props.mode === 'devices' ? '设备实例' : '生产工单')
+const description = computed(() => props.mode === 'trace' ? '选择工单、设备和工序，查看零件安装记录、照片和备注。'
+  : browsing.value ? '选择已生成设备的工单，按设备序列号查找任务和进度。' : '查看工单状态、设备进度和工艺版本。')
 const auth = useAuth()
 const orders = ref<ProductionOrder[]>([])
 const current = ref<ProductionOrder>()
@@ -60,11 +65,11 @@ const matching = computed(() => routes.value.filter(item =>
 ))
 const filtered = computed(() => {
   const text = query.value.trim().toLowerCase()
-  return orders.value.filter(item => (!status.value || item.status === status.value)
+  return orders.value.filter(item => (!browsing.value || item.unit_count > 0) && (!status.value || item.status === status.value)
     && [item.code, item.name, item.product_name].some(value => value.toLowerCase().includes(text)))
 })
 const shownUnits = computed(() => units.value.filter(unit => unit.serial_no.toLowerCase().includes(unitQuery.value.trim().toLowerCase())))
-const heading = computed(() => device.value ? '设备任务详情' : current.value ? '生产工单详情' : '生产工单')
+const heading = computed(() => device.value ? '设备任务详情' : current.value ? '生产工单详情' : title.value)
 
 async function run(action: () => Promise<void>) {
   if (busy.value) return
@@ -225,7 +230,7 @@ function applyRevision() {
 
 <template>
   <section class="production-page">
-    <PageHeading :title="heading" :description="!device && !current ? '查看工单状态、设备进度和工艺版本。' : undefined">
+    <PageHeading :title="heading" :description="!device && !current ? description : undefined">
       <el-button v-if="device" :icon="ArrowLeft" @click="device = undefined">返回工单</el-button>
       <template v-else-if="current">
         <el-button :icon="ArrowLeft" @click="current = undefined; units = []">返回列表</el-button>
@@ -243,7 +248,7 @@ function applyRevision() {
       </template>
       <template v-else>
         <el-button :icon="Refresh" :loading="busy" @click="run(() => queryOrders())">刷新</el-button>
-        <el-button type="primary" :icon="Plus" :disabled="busy" @click="openEditor('create')">新建工单</el-button>
+        <el-button v-if="!browsing" type="primary" :icon="Plus" :disabled="busy" @click="openEditor('create')">新建工单</el-button>
       </template>
     </PageHeading>
     <el-alert v-if="error && !editor && !transition && !routeRevisionOpen && !deleteOpen" :title="error" type="error" show-icon :closable="false" role="alert" />
@@ -279,7 +284,7 @@ function applyRevision() {
             <el-table-column label="装配" min-width="110"><template #default="{ row }">{{ assemblyLabels[row.assembly_status as keyof typeof assemblyLabels] }}</template></el-table-column>
             <el-table-column label="实验" min-width="110"><template #default="{ row }">{{ experimentLabels[row.experiment_status as keyof typeof experimentLabels] }}</template></el-table-column>
             <el-table-column label="放行" min-width="110"><template #default="{ row }">{{ releaseLabels[row.release_status as keyof typeof releaseLabels] }}</template></el-table-column>
-            <el-table-column label="操作" width="105"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openDevice(row.id)">查看任务</el-button></template></el-table-column>
+            <el-table-column label="操作" width="105"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openDevice(row.id)">{{ mode === 'trace' ? '查看追溯' : '查看任务' }}</el-button></template></el-table-column>
           </el-table>
         </template>
       </section>
@@ -305,7 +310,7 @@ function applyRevision() {
             <span>{{ row.progress.percent }}%</span></div>
         </template></el-table-column>
         <el-table-column label="创建时间" min-width="165"><template #default="{ row }">{{ displayTime(row.created_at) }}</template></el-table-column>
-        <el-table-column label="操作" width="76" fixed="right"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openOrder(row.id)">打开</el-button></template></el-table-column>
+        <el-table-column label="操作" width="76" fixed="right"><template #default="{ row }"><el-button link type="primary" :disabled="busy" @click="openOrder(row.id)">{{ browsing ? '选设备' : '打开' }}</el-button></template></el-table-column>
       </el-table>
       <div v-if="more" class="table-footer"><el-button :loading="busy" @click="run(() => queryOrders(orders.at(-1)?.id))">加载更多</el-button></div>
     </section>

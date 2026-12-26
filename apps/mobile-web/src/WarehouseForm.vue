@@ -11,6 +11,7 @@ const row = props.row
 const title = props.arrival ? '到货登记' : row ? '编辑备件' : '新增备件'
 const name = ref(row?.name ?? '')
 const specification = ref(row?.specification ?? '')
+const adjustment = ref('')
 const quantity = ref(String(row?.quantity ?? ''))
 const location = ref({ rack: row?.rack ?? '', level: row?.level ?? '', slot: row?.slot ?? '' })
 const delivery = ref({ unit: '', supplier: '', tracking_number: '', note: '' })
@@ -86,7 +87,7 @@ async function save() {
       }
       await warehouse.save({ ...common, ...location.value, category_id: category.value,
         quantity: quantity.value.trim() || row ? count : undefined,
-        revision: row?.revision, remove_photo: !!row?.photo_url && !photos.value.length }, photos.value[0]?.file, row?.id)
+        adjustment_note: adjustment.value, revision: row?.revision, remove_photo: !!row?.photo_url && !photos.value.length }, photos.value[0]?.file, row?.id)
       showSuccessToast('备件已保存')
       emit('saved')
     }
@@ -101,9 +102,12 @@ async function save() {
   <form @submit.prevent="save">
     <fieldset class="card" :disabled="busy">
       <p class="muted">{{ arrival ? '仅名称必填，登记后不会增加库存。' : '填写任意一项或上传照片，数量留空按 0 保存。' }}</p>
+      <p v-if="row?.catalog_id">{{ row.code }} · 请通过出入库单调整数量，此处可维护照片。</p>
+      <template v-if="!row?.catalog_id">
       <van-field v-model="name" :label="arrival ? '到货名称' : '备件名称'" :placeholder="arrival ? '必填' : '选填'" maxlength="160" />
       <van-field v-model="specification" label="规格型号" maxlength="240" placeholder="选填" />
-      <van-field v-model="quantity" label="数量" :inputmode="arrival ? 'decimal' : 'numeric'" :placeholder="arrival ? '选填' : '0'" />
+      <van-field v-model="quantity" label="数量" inputmode="decimal" :placeholder="arrival ? '选填' : '0'" />
+      <van-field v-if="row && String(row.quantity) !== quantity" v-model="adjustment" label="调整原因" maxlength="500" placeholder="选填，会写入调整单" />
       <template v-if="arrival">
         <van-field v-model="delivery.unit" label="单位" maxlength="30" placeholder="件、套、米…" />
         <van-field v-model="delivery.supplier" label="供应商" maxlength="160" placeholder="选填" />
@@ -121,6 +125,7 @@ async function save() {
         <van-field v-model="location.rack" label="货架" maxlength="60" placeholder="选填" />
         <van-field v-model="location.level" label="层号" maxlength="30" placeholder="选填" />
         <van-field v-model="location.slot" label="位号" maxlength="30" placeholder="选填" />
+      </template>
       </template>
       <p>{{ arrival ? '到货照片（最多 6 张）' : '备件照片（1 张）' }}</p>
       <div class="pictures">

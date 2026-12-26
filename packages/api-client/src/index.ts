@@ -1,3 +1,4 @@
+import type { CatalogEntry, CatalogInput, InventoryCommand, InventoryDocument } from '@mes/shared-types'
 import type { PickLine, PickOptions } from '@mes/shared-types'
 import type { WarehouseArrival, WarehouseArrivalInput, WarehouseArrivalPage, WarehouseCategory, WarehouseStock, WarehouseStockInput, WarehouseStockDetail, WarehouseStockPage } from '@mes/shared-types'
 import type { AssemblyAllocationInput, AssemblyReceipt, AssemblyScan, AssemblyTask, AssemblyTaskItem, WorkOrderRevisionPreview } from "@mes/shared-types"
@@ -82,6 +83,14 @@ const messages: Record<string, string> = {
   ASSEMBLY_ALLOCATION_INVALID: '分配量必须为正且不能超过尚未分配的新增需求。',
   ASSEMBLY_NO_OPEN_TASK: '该设备没有可接收新增需求的未完成工序。',
   ASSEMBLY_COMMAND_INVALID: '请核对安装数量和照片。',
+  MATERIAL_EXISTS: '编码或关联的 BOM 物料已建档，请搜索已有档案。',
+  MATERIAL_SOURCE: '请核对已发布 BOM 的物料及单位。',
+  LOCATION_MISMATCH: '请核对名称、规格和单位。有余额的原备件只能关联按件计量的档案。',
+  LOCATION_REQUIRED: '请填写货架。',
+  STOCK_MANAGED: '已关联物料的数量通过出入库单调整，请在物料中心管理库位。',
+  STOCK_INSUFFICIENT: '可用库存不足，整单未过账，请核对数量。',
+  STOCK_OVERFLOW: '入库后库存超出 12 位整数上限。',
+  DUPLICATE_STOCK: '请合并同一物料在相同库位的数量。',
   WAREHOUSE_CATEGORY_EXISTS: '已有同名分类，请选择现有分类。',
   WAREHOUSE_CATEGORY_NOT_FOUND: '找不到该分类，请刷新后重试。',
   WAREHOUSE_SPARE_NOT_FOUND: '找不到该备件，请刷新后重试。',
@@ -89,7 +98,7 @@ const messages: Record<string, string> = {
   WAREHOUSE_EMPTY: '请填写任意一项或上传备件照片。',
   WAREHOUSE_SPARE_EXISTS: '该库位已登记同名、同规格备件，请编辑已有记录。',
   WAREHOUSE_PHOTO_COUNT: "到货照片最多 6 张。",
-  WAREHOUSE_REQUEST_CHANGED: "该登记已提交，请在到货记录中核对。",
+  WAREHOUSE_REQUEST_CHANGED: "该编号已提交不同内容，请先核对原记录。",
   WAREHOUSE_PHOTO_LIMIT: '照片不能超过 4 MiB。',
   WAREHOUSE_PHOTO_INVALID: '请选择有效的 JPEG、PNG 或 WebP 照片。',
   VALIDATION_ERROR: '请检查必填项、格式和长度。',
@@ -285,8 +294,8 @@ export function stockLocation(row: Pick<WarehouseStock, 'rack' | 'level' | 'slot
 
 export function stockQuantity(input: string) {
   const text = input.trim() || '0'
-  if (!/^\d+$/.test(text) || Number(text) > 2147483647) throw new Error('数量须为 0 至 2147483647 的整数。')
-  return Number(text)
+  if (!/^\d{1,12}(\.\d{1,6})?$/.test(text)) throw new Error('数量须为非负数，最多 12 位整数和 6 位小数。')
+  return text
 }
 
 export function arrivalQuantity(row: WarehouseArrival) {
@@ -320,7 +329,7 @@ export async function warehouseDetails(row: WarehouseStock | WarehouseArrival): 
     title: '备件详情', name: stockName(stock), photos: stock.photo_url ? [stock.photo_url] : [],
     fields: {
       备件编号: stock.id, 分类: stock.category_name || '未分类', 规格型号: stock.specification,
-      库存数量: stock.quantity, 货架: stock.rack, 层号: stock.level, 位号: stock.slot,
+      物料编码: stock.code, 库存数量: stock.quantity, 单位: stock.unit, 货架: stock.rack, 层号: stock.level, 位号: stock.slot,
       登记人: stock.operator_name, 登记时间: stock.created_at ? warehouseTime.format(new Date(stock.created_at)) : null,
       最后更新: warehouseTime.format(new Date(stock.updated_at)),
     },
@@ -353,4 +362,16 @@ export function groupPicks(rows: PickLine[]) {
     }
     return { part: lines[0], lines, required: sum('required'), picked: sum('picked'), shortage: sum('shortage') }
   })
+}
+
+export const inventory = {
+  catalog: (query: string, offset: number) => request<{items: CatalogEntry[]; more: boolean}>(
+    '/warehouse/materials?' + new URLSearchParams({ query, offset: String(offset) })),
+  source: (query: string) => request<{id:number; name:string; code:string|null; unit:string; specification:string|null}[]>(
+    '/warehouse/materials/source?query=' + encodeURIComponent(query)),
+  create: (body: CatalogInput) => request<{id: number; code: string}>('/warehouse/materials', 'POST', body),
+  location: (id: number, body: { rack:string; level:string; slot:string; stock_id?:number; revision?:number }) =>
+    request<WarehouseStock>('/warehouse/materials/' + id + '/locations', 'POST', body),
+  post: (body: InventoryCommand) => request<InventoryDocument>('/warehouse/documents', 'POST', body),
+  documents: (query: URLSearchParams) => request<{items: InventoryDocument[]; more:boolean}>('/warehouse/documents?' + query),
 }

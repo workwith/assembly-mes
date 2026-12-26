@@ -19,8 +19,9 @@ class SpareStock(Base):
     __table_args__ = (
         CheckConstraint("quantity >= 0 AND revision > 0", name="ck_spare_stock_values"),
         Index("uq_spare_stock_location", "name", "specification", "rack", "level", "slot",
-              unique=True, postgresql_where=text("name <> ''")),
+              unique=True, postgresql_where=text("name <> '' AND catalog_id IS NULL")),
         Index("ix_spare_stock_category_id", "category_id"),
+        UniqueConstraint("catalog_id", "rack", "level", "slot", name="uq_catalog_location"),
         Index("ix_spare_stock_rack", "rack"),
     )
 
@@ -31,7 +32,8 @@ class SpareStock(Base):
     rack: Mapped[str] = mapped_column(String(60))
     level: Mapped[str] = mapped_column(String(30))
     slot: Mapped[str] = mapped_column(String(30))
-    quantity: Mapped[int]
+    catalog_id: Mapped[int | None] = mapped_column(ForeignKey("stock_catalog.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6))
     revision: Mapped[int]
     object_key: Mapped[str | None] = mapped_column(String(180), unique=True)
     content_type: Mapped[str | None] = mapped_column(String(60))
@@ -93,3 +95,55 @@ class PickRecord(Base):
     content_type: Mapped[str | None] = mapped_column(String(30))
     size: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class StockCatalog(Base):
+    __tablename__ = "stock_catalog"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    material_id: Mapped[int | None] = mapped_column(ForeignKey("material.id"), unique=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    drawing: Mapped[str] = mapped_column(String(200))
+    specification: Mapped[str] = mapped_column(String(240))
+    grade: Mapped[str] = mapped_column(String(100))
+    unit: Mapped[str] = mapped_column(String(30))
+    sourcing: Mapped[str] = mapped_column(String(30))
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("spare_category.id"))
+    note: Mapped[str] = mapped_column(String(500))
+
+
+class StockDocument(Base):
+    __tablename__ = "stock_document"
+    __table_args__ = (
+        UniqueConstraint("operator_id", "request_key", name="uq_stock_request"),
+        CheckConstraint("kind IN ('in','out','opening','adjust')", name="ck_document_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(80))
+    reference: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str] = mapped_column(String(500))
+    operator_id: Mapped[int | None] = mapped_column(ForeignKey("sys_user.id"))
+    operator_name: Mapped[str] = mapped_column(String(80))
+    request_key: Mapped[str | None] = mapped_column(String(36))
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class StockLine(Base):
+    __tablename__ = "stock_line"
+    __table_args__ = (
+        CheckConstraint("balance >= 0 AND balance - delta >= 0 AND delta <> 0", name="ck_line_balance"),
+    )
+
+    document_id: Mapped[int] = mapped_column(ForeignKey("stock_document.id"), primary_key=True)
+    stock_id: Mapped[int] = mapped_column(ForeignKey("spare_stock.id"), primary_key=True, index=True)
+    delta: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    balance: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    code: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(160))
+    specification: Mapped[str] = mapped_column(String(240))
+    location: Mapped[str] = mapped_column(String(180))
+    unit: Mapped[str] = mapped_column(String(30))

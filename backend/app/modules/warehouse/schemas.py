@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class WarehouseInput(BaseModel):
@@ -28,9 +28,10 @@ class SpareInput(WarehouseInput):
     rack: str = Field("", max_length=60)
     level: str = Field("", max_length=30)
     slot: str = Field("", max_length=30)
-    quantity: Annotated[int, Field(strict=True, ge=0, le=2147483647)] = 0
+    quantity: Decimal = Field(Decimal(0), ge=0, max_digits=18, decimal_places=6)
     revision: Annotated[int, Field(strict=True, gt=0)] | None = None
     remove_photo: bool = False
+    adjustment_note: str = Field("", max_length=500)
 
 
 class StockView(BaseModel):
@@ -43,10 +44,19 @@ class StockView(BaseModel):
     rack: str
     level: str
     slot: str
-    quantity: int
+    catalog_id: int | None
+    quantity: int | str
+    unit: str = "件"
+    code: str = ""
     revision: int
     updated_at: datetime
     photo_url: str | None = None
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def format_quantity(cls, value):
+        value = Decimal(value)
+        return int(value) if value == int(value) else format(value.normalize(), "f")
 
 
 class StockDetail(StockView):
@@ -85,3 +95,39 @@ class ArrivalView(ArrivalFields):
 class ArrivalPage(BaseModel):
     items: list[ArrivalView]
     total: int
+
+
+class CatalogInput(WarehouseInput):
+    code: str = Field("", max_length=80)
+    name: str = Field(min_length=1, max_length=160)
+    drawing: str = Field("", max_length=200)
+    specification: str = Field("", max_length=240)
+    unit: str = Field("件", min_length=1, max_length=30)
+    grade: str = Field("", max_length=100)
+    sourcing: str = Field("", max_length=30)
+    note: str = Field("", max_length=500)
+    category_id: int | None = Field(None, gt=0)
+    material_id: int | None = Field(None, gt=0)
+
+
+class LocationInput(WarehouseInput):
+    rack: str = Field("", max_length=60)
+    level: str = Field("", max_length=30)
+    slot: str = Field("", max_length=30)
+    stock_id: int | None = Field(None, gt=0)
+    revision: int | None = Field(None, gt=0)
+
+
+class MovementLine(WarehouseInput):
+    stock_id: int = Field(gt=0)
+    revision: int = Field(gt=0)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+
+
+class Movement(WarehouseInput):
+    request_key: UUID
+    kind: str = Field(pattern="^(in|out)$")
+    reason: str = Field(min_length=1, max_length=80)
+    reference: str = Field("", max_length=120)
+    note: str = Field("", max_length=500)
+    lines: list[MovementLine] = Field(min_length=1, max_length=100)

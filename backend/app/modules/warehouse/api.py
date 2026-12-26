@@ -23,7 +23,8 @@ from app.modules.bom.api import stream_attachment
 from app.modules.identity.models import User
 from app.modules.identity.security import Db, fail, protect_write, require
 
-from .models import Arrival, ArrivalPhoto, SpareCategory, SpareStock
+from .ledger import append_document
+from .models import StockCatalog, Arrival, ArrivalPhoto, SpareCategory, SpareStock
 from .schemas import ArrivalFields, ArrivalInput, ArrivalPage, ArrivalView, CategoryCreate, CategoryView, SpareInput, StockDetail, StockPage, StockView
 
 router = APIRouter(prefix="/warehouse", tags=["库房管理"])
@@ -33,8 +34,11 @@ PHOTO_MAX = 4 * 1024 * 1024
 PHOTO_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 
-def stock_view(row: SpareStock) -> StockView:
+def stock_view(row: SpareStock, db: Db, catalogs: dict[int, StockCatalog] | None = None) -> StockView:
     view = StockView.model_validate(row)
+    if row.catalog_id:
+        catalog = catalogs[row.catalog_id] if catalogs is not None else db.get(StockCatalog, row.catalog_id)
+        view.code, view.unit = catalog.code, catalog.unit
     if row.object_key:
         view.photo_url = f"/api/v1/warehouse/spares/{row.id}/photo?v={row.revision}"
     return view
@@ -66,7 +70,10 @@ def spares(_: Manager, db: Db, query: Annotated[str, Query(max_length=240)] = ""
            offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 30):
     statement = select(SpareStock)
     if term := query.strip():
-        filters = [SpareStock.name.icontains(term, autoescape=True),
+        filters = [SpareStock.catalog_id.in_(select(StockCatalog.id).where(or_(
+                       StockCatalog.code.icontains(term, autoescape=True),
+                       StockCatalog.drawing.icontains(term, autoescape=True)))),
+                   SpareStock.name.icontains(term, autoescape=True),
                    SpareStock.specification.icontains(term, autoescape=True)]
         if term == "未命名备件":
             filters.append(SpareStock.name == "")
@@ -79,8 +86,10 @@ def spares(_: Manager, db: Db, query: Annotated[str, Query(max_length=240)] = ""
     if term := rack.strip():
         statement = statement.where(SpareStock.rack == term)
     total = db.scalar(select(func.count()).select_from(statement.subquery()))
-    rows = db.scalars(statement.order_by(SpareStock.id.desc()).offset(offset).limit(limit))
-    return StockPage(items=[stock_view(row) for row in rows], total=total or 0)
+    rows = list(db.scalars(statement.order_by(SpareStock.id.desc()).offset(offset).limit(limit)))
+    ids = {r.catalog_id for r in rows if r.catalog_id}
+    catalogs = {c.id: c for c in db.scalars(select(StockCatalog).where(StockCatalog.id.in_(ids)))} if ids else {}
+    return StockPage(items=[stock_view(row, db, catalogs) for row in rows], total=total or 0)
 
 
 def read_image(photo: UploadFile):
@@ -120,9 +129,12 @@ def save_stock(db: Db, actor: User, payload: str, photo: UploadFile | None, spar
     if photo is not None and body.remove_photo:
         fail(422, "VALIDATION_ERROR")
 
+    if row.catalog_id and any(getattr(body, k) != getattr(row, k)
+                              for k in body.model_fields_set & {"name", "specification", "rack", "level", "slot", "quantity", "category_id"}):
+        fail(409, "STOCK_MANAGED")
     original_key, old_quantity = row.object_key, row.quantity
     image = read_image(photo) if photo is not None else None
-    for key, value in body.model_dump(exclude_unset=spare_id is not None, exclude={"revision", "remove_photo"}).items():
+    for key, value in body.model_dump(exclude_unset=spare_id is not None, exclude={"revision", "remove_photo", "adjustment_note"}).items():
         setattr(row, key, value)
     if not (row.name or row.specification or row.category_id or row.rack or row.level or row.slot
             or row.quantity or "quantity" in body.model_fields_set or image or (original_key and not body.remove_photo)):
@@ -144,11 +156,15 @@ def save_stock(db: Db, actor: User, payload: str, photo: UploadFile | None, spar
             storage.ensure_bucket()
             storage.put(new_key, content, content_type)
             row.object_key, row.content_type, row.size = new_key, content_type, len(content)
+        delta = row.quantity - (old_quantity or 0)
+        if delta:
+            append_document(db, actor, [(row, delta)], kind="adjust" if spare_id else "opening",
+                            reason="备件余额调整" if spare_id else "新增备件期初", note=body.adjustment_note)
         event = "warehouse.spare_created" if spare_id is None else "warehouse.spare_updated"
         log_event(db, actor.id, event, "spare_stock", row.id, name=row.name, rack=row.rack,
-                  level=row.level, slot=row.slot, quantity_before=old_quantity, quantity=row.quantity)
+                  level=row.level, slot=row.slot, quantity_before=str(old_quantity) if old_quantity is not None else None, quantity=str(row.quantity))
         db.flush()
-        result = stock_view(row)
+        result = stock_view(row, db)
     except (BotoCoreError, ClientError, storage.StorageUnavailable):
         storage.remove([new_key] if new_key else [])
         fail(503, "BOM_STORAGE_UNAVAILABLE")
@@ -184,7 +200,7 @@ def spare_detail(spare_id: int, _: Manager, db: Db):
                AuditLog.action == "warehouse.spare_created")
         .order_by(AuditLog.id).limit(1)
     ).first()
-    return StockDetail(**stock_view(row).model_dump(), category_name=category.name if category else None,
+    return StockDetail(**stock_view(row, db).model_dump(), category_name=category.name if category else None,
                        created_at=creation.created_at if creation else None,
                        operator_name=creation.display_name if creation else None)
 

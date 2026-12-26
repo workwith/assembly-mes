@@ -10,7 +10,8 @@
     "@mes/api-client": "*",
     "@mes/shared-types": "*",
     "vant": "4.9.20",
-    "vue": "3.5.45"
+    "vue": "3.5.45",
+    "write-excel-file": "4.1.23"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "5.2.4",

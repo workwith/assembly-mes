@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { ArrowDown, Box, Collection, Document, DocumentChecked, Grid, Operation, Search, User } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Expand, Fold, Iphone, Search } from '@element-plus/icons-vue'
 import { api, errorMessage } from '@mes/api-client'
-import { ElMessage, type ElInput } from 'element-plus'
+import { ElEmpty, ElMessage, type ElInput } from 'element-plus'
 import { QrcodeCanvas } from 'qrcode.vue'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuth } from './auth'
 import Personnel from './Personnel.vue'
 import AuditPanel from './AuditPanel.vue'
 import BomPanel from './BomPanel.vue'
+import { navigation } from './navigation'
+import IssueSchedule from './IssueSchedule.vue'
 import Workbench from './Workbench.vue'
+const InventoryPanel = defineAsyncComponent(() => import('../../../packages/inventory/InventoryPanel.vue'))
 const WarehouseArrivals = defineAsyncComponent(() => import('./WarehouseArrivals.vue'))
 
 const RoutingPanel = defineAsyncComponent({
@@ -27,7 +30,7 @@ const changing = ref(false)
 const newPassword = ref('')
 const pageSearch = ref('')
 const searchOpen = ref(false)
-const warehouseOpen = ref(false)
+
 const mobileQrOpen = ref(false)
 const mobileUrl = computed(() => {
   const url = new URL('/mobile/', window.location.origin)
@@ -41,40 +44,59 @@ const mobileUrl = computed(() => {
   return url.href
 })
 const searchInput = ref<InstanceType<typeof ElInput>>()
-const links = [
-  { id: 'workbench', label: '工作台', icon: Grid },
-  { id: 'bom', label: 'BOM 管理', icon: Collection, permission: 'bom.manage' },
-  { id: 'routing', label: '工艺路线', icon: Operation, permission: 'routing.manage' },
-  { id: 'production', label: '生产工单', icon: Document, permission: 'production.manage' },
-  { id: 'personnel', label: '人员管理', icon: User },
-  { id: 'audit', label: '操作日期', icon: DocumentChecked, permission: 'audit.read' },
-  { id: 'receiving', label: '到货管理', icon: Document, permission: 'warehouse.manage', group: 'warehouse' },
-  { id: 'inventory', label: '库存管理', icon: Box, permission: 'warehouse.manage', group: 'warehouse' },
-  { id: 'picking', label: '领料管理', icon: DocumentChecked, permission: 'warehouse.manage', group: 'warehouse' },
-] as const
-type Page = typeof links[number]['id']
-
 const hash = ref('')
-const allowed = computed(() => links.filter(link =>
-  !('permission' in link) || auth.profile?.permissions.includes(link.permission),
-))
-const currentPage = computed(() => allowed.value.find(link => link.id === hash.value) ?? links[0])
-const warehouseLinks = computed(() => allowed.value.filter(link => 'group' in link))
-const sidebarLinks = computed(() => allowed.value.filter(link => !('group' in link)))
+const allowed = computed(() => navigation(auth.profile?.permissions ?? []))
+const currentPage = computed(() => allowed.value.find(link => link.id === hash.value) ?? allowed.value[0])
+const groups = computed(() => [...new Set(allowed.value.map(link => link.group))].map(label => {
+  const pages = allowed.value.filter(link => link.group === label)
+  return { label, pages, icon: pages[0].icon }
+}))
+const collapsed = ref(false)
+const expanded = ref<string[]>([])
+const menuKey = computed(() => 'mes.navigation.' + auth.profile?.id)
+function saveMenu() {
+  try {
+    localStorage.setItem(menuKey.value, JSON.stringify({ collapsed: collapsed.value, expanded: expanded.value }))
+  } catch { /* 浏览器禁用存储时保留本次会话状态 */ }
+}
+function toggleGroup(label: string) {
+  expanded.value = !collapsed.value && expanded.value.includes(label)
+    ? expanded.value.filter(item => item !== label)
+    : [...new Set([...expanded.value, label])]
+  collapsed.value = false
+  saveMenu()
+}
+watch(menuKey, () => {
+  collapsed.value = false
+  expanded.value = []
+  if (!auth.profile) return
+  try {
+    const saved = JSON.parse(localStorage.getItem(menuKey.value) ?? '{}')
+    collapsed.value = saved?.collapsed === true
+    if (Array.isArray(saved?.expanded)) expanded.value = saved.expanded
+  } catch { /* 损坏的本地偏好不影响登录 */ }
+})
+watch([menuKey, hash], () => {
+  const label = currentPage.value?.group
+  if (label && !expanded.value.includes(label)) expanded.value.push(label)
+})
 const matches = computed(() => allowed.value.filter(link =>
   link.label.toLowerCase().includes(pageSearch.value.trim().toLowerCase()),
 ))
 const canManage = computed(() =>
-  auth.profile?.permissions.includes('personnel.manage'),
+  auth.profile?.permissions.some(p => p === 'personnel.manage' || p === 'warehouse.manage'),
 )
 
 function syncHash() {
   hash.value = window.location.hash.slice(2)
-  if (links.some(link => link.id === hash.value && 'group' in link)) warehouseOpen.value = true
 }
 
-function navigate(page: Page) {
+function navigate(page: string) {
   searchOpen.value = false
+  const link = allowed.value.find(item => item.id === page)
+  if (!link) return
+  if (link.group && !expanded.value.includes(link.group)) expanded.value.push(link.group)
+  saveMenu()
   if (currentPage.value.id === page) return
   window.location.hash = `/${page}`
   syncHash()
@@ -134,7 +156,7 @@ function changePassword() {
       <div class="brand entry-mobile-brand"><span class="brand-mark"><el-icon><Box /></el-icon></span>装配 MES</div>
       <section class="login-card">
         <h1>{{ auth.profile ? '管理后台' : '管理后台登录' }}</h1>
-        <p v-if="!auth.profile">使用管理员账号进入工作台。</p>
+        <p v-if="!auth.profile">使用管理员或库房账号进入工作台。</p>
         <form v-if="!auth.profile" @submit.prevent="run(() => auth.login(username, password))">
           <label>用户名
             <el-input v-model="username" autocomplete="username" required placeholder="输入用户名" />
@@ -156,32 +178,45 @@ function changePassword() {
       </section>
     </main>
   </div>
-  <div v-else-if="ready && auth.profile" class="workspace">
+  <div v-else-if="ready && auth.profile" class="workspace" :class="{ collapsed }">
     <aside class="sidebar">
-      <button class="brand brand-home" aria-label="装配 MES 首页" @click="navigate('workbench')">
-        <span class="brand-mark"><el-icon><Box /></el-icon></span><span>装配 MES<small>管理后台</small></span>
-      </button>
-      <nav aria-label="后台功能">
-        <button v-for="link in sidebarLinks" :key="link.id" :class="{ 'secondary-nav': link.id === 'audit' }" :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
-          <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
+      <div class="rail-head">
+        <button class="brand brand-home" aria-label="连钻 ERP + MES 首页" @click="navigate(allowed[0].id)">
+          <span class="brand-mark"><el-icon><Box /></el-icon></span>
+          <span>连钻<small>ERP + MES</small></span>
         </button>
-        <div v-if="warehouseLinks.length" class="sidebar-group">
-          <button type="button" :aria-expanded="warehouseOpen" aria-controls="warehouse-menu" @click="warehouseOpen = !warehouseOpen">
-            <el-icon><Box /></el-icon>库房管理<el-icon class="sidebar-group-arrow" :class="{ expanded: warehouseOpen }"><ArrowDown /></el-icon>
+        <button class="rail-toggle" :aria-label="collapsed ? '展开菜单' : '收起菜单'" :aria-expanded="!collapsed"
+          @click="collapsed = !collapsed; saveMenu()"><el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon></button>
+      </div>
+      <nav aria-label="后台功能">
+        <template v-for="group in groups" :key="group.label">
+          <button v-if="!group.label" aria-label="工作台" title="工作台" :aria-current="currentPage.id === 'workbench' ? 'page' : undefined" @click="navigate('workbench')">
+            <el-icon><component :is="group.icon" /></el-icon><span v-if="!collapsed">工作台</span>
           </button>
-          <div v-show="warehouseOpen" id="warehouse-menu" class="sidebar-subnav">
-            <button v-for="link in warehouseLinks" :key="link.id" type="button"
-              :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">{{ link.label }}</button>
+          <div v-else class="sidebar-group">
+            <button :title="group.label" :aria-label="group.label" :class="{ active: currentPage.group === group.label }"
+              :aria-expanded="!collapsed && expanded.includes(group.label)" @click="toggleGroup(group.label)">
+              <el-icon><component :is="group.icon" /></el-icon>
+              <template v-if="!collapsed">{{ group.label }}<el-icon class="sidebar-group-arrow" :class="{ expanded: expanded.includes(group.label) }"><ArrowDown /></el-icon></template>
+            </button>
+            <div v-show="!collapsed && expanded.includes(group.label)" class="sidebar-subnav">
+              <button v-for="link in group.pages" :key="link.id" :aria-label="link.label"
+                :aria-current="currentPage.id === link.id ? 'page' : undefined" @click="navigate(link.id)">
+                {{ link.label }}<small v-if="link.planned">规划中</small>
+              </button>
+            </div>
           </div>
-        </div>
+        </template>
       </nav>
-      <button type="button" class="mobile-link" aria-haspopup="dialog" @click="mobileQrOpen = true">移动工作台</button>
+      <button class="mobile-link" aria-label="移动工作台" title="移动工作台" aria-haspopup="dialog" @click="mobileQrOpen = true">
+        <el-icon><Iphone /></el-icon><span v-if="!collapsed">移动工作台</span>
+      </button>
     </aside>
     <div class="workspace-body">
       <header class="topbar">
         <nav class="breadcrumb" aria-label="面包屑">
-          <button @click="navigate('workbench')">管理后台</button><span aria-hidden="true">/</span>
-          <template v-if="'group' in currentPage"><span>库房管理</span><span aria-hidden="true">/</span></template>
+          <button @click="navigate(allowed[0].id)">管理后台</button><span aria-hidden="true">/</span>
+          <template v-if="currentPage.group"><span>{{ currentPage.group }}</span><span aria-hidden="true">/</span></template>
           <span aria-current="page">{{ currentPage.label }}</span>
         </nav>
         <div class="topbar-actions">
@@ -207,11 +242,18 @@ function changePassword() {
         <Personnel v-else-if="currentPage.id === 'personnel'" />
         <BomPanel v-else-if="currentPage.id === 'bom'" />
         <RoutingPanel v-else-if="currentPage.id === 'routing'" />
-        <ProductionPanel v-else-if="currentPage.id === 'production'" />
+        <IssueSchedule v-else-if="currentPage.id === 'issues'" />
+        <ProductionPanel v-else-if="['production', 'devices', 'trace'].includes(currentPage.id)" :key="currentPage.id" :mode="currentPage.id" />
+        <InventoryPanel v-else-if="currentPage.id === 'locations' || currentPage.id === 'materials' || currentPage.id === 'in' || currentPage.id === 'out' || currentPage.id === 'history'"
+          :key="currentPage.id" :mode="currentPage.id" />
         <PickingPanel v-else-if="currentPage.id === 'picking'" />
         <WarehouseStock v-else-if="currentPage.id === 'inventory'" />
         <WarehouseArrivals v-else-if="currentPage.id === 'receiving'" />
-        <AuditPanel v-else />
+        <AuditPanel v-else-if="currentPage.id === 'audit'" />
+        <section v-else-if="currentPage.planned" class="panel planned-page">
+          <h1>{{ currentPage.label }}</h1>
+          <el-empty description="该功能正在建设中" />
+        </section>
       </main>
     </div>
     <el-dialog v-model="searchOpen" title="查找页面" class="compact-dialog" @opened="searchInput?.focus()">
@@ -219,7 +261,7 @@ function changePassword() {
         @keydown.enter.prevent="matches[0] && navigate(matches[0].id)" />
       <div class="page-results">
         <button v-for="link in matches" :key="link.id" @click="navigate(link.id)">
-          <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}
+          <el-icon><component :is="link.icon" /></el-icon>{{ link.label }}<small v-if="link.planned">规划中</small>
         </button>
         <p v-if="!matches.length" role="status">没有匹配的页面。</p>
       </div>

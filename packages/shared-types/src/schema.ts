@@ -1090,6 +1090,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse/materials/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sources */
+        get: operations["sources_api_v1_warehouse_materials_source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Materials */
+        get: operations["materials_api_v1_warehouse_materials_get"];
+        put?: never;
+        /** Create Material */
+        post: operations["create_material_api_v1_warehouse_materials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/materials/{catalog_id}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Location */
+        post: operations["add_location_api_v1_warehouse_materials__catalog_id__locations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_v1_warehouse_documents_get"];
+        put?: never;
+        /** Post Document */
+        post: operations["post_document_api_v1_warehouse_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/picking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_v1_warehouse_picking_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/picking/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_api_v1_warehouse_picking_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/picking/images/{requirement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Image */
+        get: operations["image_api_v1_warehouse_picking_images__requirement_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/picking/photos/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photo Content */
+        get: operations["photo_content_api_v1_warehouse_picking_photos__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/picking/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register */
+        post: operations["register_api_v1_warehouse_picking_records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1341,6 +1496,32 @@ export interface components {
             /** Sheet */
             sheet?: string | null;
         };
+        /** Body_register_api_v1_warehouse_picking_records_post */
+        Body_register_api_v1_warehouse_picking_records_post: {
+            /** Requirement Id */
+            requirement_id: number;
+            /** Partner Id */
+            partner_id: number;
+            /**
+             * Request Key
+             * Format: uuid
+             */
+            request_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pick" | "short";
+            /** Quantity */
+            quantity: number | string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Photo */
+            photo?: string | null;
+        };
         /** Body_register_arrival_api_v1_warehouse_arrivals_post */
         Body_register_arrival_api_v1_warehouse_arrivals_post: {
             /** Payload */
@@ -1361,6 +1542,50 @@ export interface components {
             file: string;
             /** Revision */
             revision: number;
+        };
+        /** CatalogInput */
+        CatalogInput: {
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Drawing
+             * @default
+             */
+            drawing: string;
+            /**
+             * Specification
+             * @default
+             */
+            specification: string;
+            /**
+             * Unit
+             * @default 件
+             */
+            unit: string;
+            /**
+             * Grade
+             * @default
+             */
+            grade: string;
+            /**
+             * Sourcing
+             * @default
+             */
+            sourcing: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Category Id */
+            category_id?: number | null;
+            /** Material Id */
+            material_id?: number | null;
         };
         /** CategoryCreate */
         CategoryCreate: {
@@ -1660,6 +1885,28 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** LocationInput */
+        LocationInput: {
+            /**
+             * Rack
+             * @default
+             */
+            rack: string;
+            /**
+             * Level
+             * @default
+             */
+            level: string;
+            /**
+             * Slot
+             * @default
+             */
+            slot: string;
+            /** Stock Id */
+            stock_id?: number | null;
+            /** Revision */
+            revision?: number | null;
+        };
         /** Login */
         Login: {
             /** Username */
@@ -1669,6 +1916,11 @@ export interface components {
         };
         /** Mapping */
         Mapping: {
+            /**
+             * Craftsman
+             * @default false
+             */
+            craftsman: boolean;
             /** Sheet */
             sheet: string;
             /**
@@ -1783,6 +2035,39 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** Movement */
+        Movement: {
+            /**
+             * Request Key
+             * Format: uuid
+             */
+            request_key: string;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Reference
+             * @default
+             */
+            reference: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Lines */
+            lines: components["schemas"]["MovementLine"][];
+        };
+        /** MovementLine */
+        MovementLine: {
+            /** Stock Id */
+            stock_id: number;
+            /** Revision */
+            revision: number;
+            /** Quantity */
+            quantity: number | string;
         };
         /** MyTask */
         MyTask: {
@@ -2522,8 +2807,20 @@ export interface components {
             level: string;
             /** Slot */
             slot: string;
+            /** Catalog Id */
+            catalog_id: number | null;
             /** Quantity */
-            quantity: number;
+            quantity: number | string;
+            /**
+             * Unit
+             * @default 件
+             */
+            unit: string;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
             /** Revision */
             revision: number;
             /**
@@ -2563,8 +2860,20 @@ export interface components {
             level: string;
             /** Slot */
             slot: string;
+            /** Catalog Id */
+            catalog_id: number | null;
             /** Quantity */
-            quantity: number;
+            quantity: number | string;
+            /**
+             * Unit
+             * @default 件
+             */
+            unit: string;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
             /** Revision */
             revision: number;
             /**
@@ -5372,6 +5681,364 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sources_api_v1_warehouse_materials_source_get: {
+        parameters: {
+            query: {
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    materials_api_v1_warehouse_materials_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_material_api_v1_warehouse_materials_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_location_api_v1_warehouse_materials__catalog_id__locations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path: {
+                catalog_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_v1_warehouse_documents_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                kind?: string;
+                before?: number | null;
+                stock_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_document_api_v1_warehouse_documents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Movement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_v1_warehouse_picking_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    listing_api_v1_warehouse_picking_orders__order_id__get: {
+        parameters: {
+            query?: {
+                unit_id?: number | null;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_api_v1_warehouse_picking_images__requirement_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    photo_content_api_v1_warehouse_picking_photos__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_api_v1_warehouse_picking_records_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Set to 1 for same-origin API writes. */
+                "X-MES-Request"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_register_api_v1_warehouse_picking_records_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

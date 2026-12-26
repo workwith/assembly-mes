@@ -53,7 +53,7 @@ test('库存备件登记、分类、库位筛选及编辑', async ({ page }, tes
   const edit = page.getByRole('dialog', { name: '编辑备件' })
   await edit.getByLabel('数量').fill('5')
   await edit.getByRole('button', { name: '保存备件' }).click()
-  await expect(row.getByRole('cell', { name: '5', exact: true })).toBeVisible()
+  await expect(row.getByRole('cell', { name: '5 件', exact: true })).toBeVisible()
   await page.getByLabel('搜索备件').fill(partName)
   await page.getByLabel('筛选货架').fill('B')
   await page.getByRole('button', { name: '查询', exact: true }).click()

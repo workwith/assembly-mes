@@ -66,7 +66,7 @@ onMounted(() => load())
 
 <template>
   <section>
-    <PageHeading title="操作日期" description="按北京时间查询操作记录。">
+    <PageHeading title="操作日志" description="按北京时间查询操作记录。">
       <el-button :icon="Refresh" :loading="busy" @click="load()">刷新</el-button>
     </PageHeading>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" role="alert" />

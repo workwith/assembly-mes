@@ -57,3 +57,29 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     })
   })
 }
+
+test('菜单分组、折叠记忆和规划页', async ({ page }, info) => {
+  await page.request.post('/api/v1/auth/login', {
+    headers: { 'X-MES-Request': '1' },
+    data: { username: process.env.MES_E2E_ADMIN, password: process.env.MES_E2E_ADMIN_PASSWORD },
+  })
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: '后台功能' })
+  const group = nav.getByRole('button', { name: '采购管理' })
+  await group.click()
+  await nav.getByRole('button', { name: '采购订单' }).click()
+  await expect(page.getByText('该功能正在建设中')).toBeVisible()
+  await group.click()
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('button', { name: '收起菜单' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: '展开菜单' })).toBeVisible()
+  await nav.getByRole('button', { name: '生产管理' }).click()
+  for (const name of ['设备实例', '装配追溯']) {
+    await nav.getByRole('button', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
+  await page.reload()
+  await expect(nav.getByRole('button', { name: '装配追溯' })).toHaveAttribute('aria-current', 'page')
+  await page.screenshot({path: info.outputPath('menu.png')})
+})

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { arrivalQuantity, errorMessage, stockLocation, stockName, warehouse, warehouseDetails, type WarehouseDetails } from '@mes/api-client'
 import type { WarehouseArrival, WarehouseCategory, WarehouseStock } from '@mes/shared-types'
-import { ref } from 'vue'
+import { defineAsyncComponent, ref } from 'vue'
 import { Popup as VanPopup, showImagePreview } from 'vant'
 import AssemblyDiagram from './AssemblyDiagram.vue'
 import WarehouseForm from './WarehouseForm.vue'
 
-type Page = 'home' | 'stock' | 'arrivals' | 'register' | 'edit'
+const InventoryPanel = defineAsyncComponent(() => import('../../../packages/inventory/InventoryPanel.vue'))
+type Page = 'materials' | 'in' | 'out' | 'history' | 'home' | 'stock' | 'arrivals' | 'register' | 'edit'
 const page = ref<Page>('home')
 const current = ref<WarehouseStock>()
 const categories = ref<WarehouseCategory[]>([])
@@ -95,6 +96,15 @@ function navigate(target: Page, row?: WarehouseStock) {
         <h1>库房工作台</h1>
       </div>
       <section class="card">
+        <h2>库存业务</h2>
+        <div class="inv-grid">
+          <van-button block type="primary" @click="navigate('in')">入库登记</van-button>
+          <van-button block @click="navigate('out')">出库登记</van-button>
+          <van-button block @click="navigate('history')">出入库流水</van-button>
+          <van-button block @click="navigate('materials')">物料中心</van-button>
+        </div>
+      </section>
+      <section class="card">
         <h2>到货管理</h2>
         <p class="muted">拍照登记到货，库存数量保持不变。</p>
         <van-button type="primary" block aria-label="到货登记" icon="photograph" @click="navigate('register')">到货登记</van-button>
@@ -105,6 +115,10 @@ function navigate(target: Page, row?: WarehouseStock) {
         <van-button block aria-label="库存查询" icon="search" @click="navigate('stock')">库存查询</van-button>
         <van-button block aria-label="新增备件" icon="plus" @click="navigate('edit')">新增备件</van-button>
       </section>
+    </template>
+    <template v-else-if="page === 'materials' || page === 'in' || page === 'out' || page === 'history'">
+      <button class="back-control" @click="navigate('home')">‹ 返回库房工作台</button>
+      <InventoryPanel :key="page" :mode="page" />
     </template>
     <WarehouseForm v-else-if="page === 'edit' || page === 'register'" :arrival="page === 'register'" :row="current"
       @cancel="navigate(current ? 'stock' : 'home')" @saved="saved" />
@@ -129,7 +143,7 @@ function navigate(target: Page, row?: WarehouseStock) {
           <h2>{{ stockName(row) }}</h2>
           <small>{{ categories.find(c => c.id === row.category_id)?.name || '未分类' }} {{ row.specification }}</small>
           <p>{{ stockLocation(row) }}</p>
-          <strong>库存 {{ row.quantity }}</strong>
+          <strong>库存 {{ row.quantity }} {{ row.unit }}　{{ row.code }}</strong>
         </div>
         <aside>
           <van-button size="small" plain type="primary" @click.stop="show(row)">查看</van-button>

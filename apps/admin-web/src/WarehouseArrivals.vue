@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ArrivalForm from './ArrivalForm.vue'
+import '../../../packages/inventory/inventory.css'
+import { ElMessage } from 'element-plus'
 import { Refresh, View } from '@element-plus/icons-vue'
 import WarehouseDetail from './WarehouseDetail.vue'
 import { ElConfigProvider, ElDatePicker } from 'element-plus'
@@ -11,6 +14,7 @@ import PanelState from './PanelState.vue'
 
 const detail = ref<InstanceType<typeof WarehouseDetail>>()
 
+const registering = ref(false)
 const query = ref('')
 const dates = ref<string[] | null>(null)
 const rows = ref<WarehouseArrival[]>([])
@@ -57,9 +61,11 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 
 <template>
   <section>
-    <PageHeading title="到货管理" description="查看手机端登记的到货信息和照片。到货登记不改变库存数量。">
+    <PageHeading title="到货管理" description="登记或查看到货信息和照片。到货登记不改变库存数量。">
       <el-button :icon="Refresh" :loading="loading" @click="refresh">刷新</el-button>
+      <el-button type="primary" @click="registering = true">到货登记</el-button>
     </PageHeading>
+    <ArrivalForm v-if="registering" @cancel="registering=false" @saved="registering=false; query=''; dates=null; ElMessage.success('到货已登记'); load()" />
     <section class="panel" aria-label="到货记录" :aria-busy="loading">
       <form class="table-toolbar" @submit.prevent="load()">
         <el-input v-model="query" class="toolbar-search" aria-label="搜索到货" maxlength="240"

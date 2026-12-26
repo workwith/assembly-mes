@@ -15,6 +15,7 @@ test('真实 BOM 导入、预览、搜索、看图及发布', async ({ page }, t
   await page.getByLabel('用户名', { exact: true }).fill(admin)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
+  await page.getByRole('button', { name: '研发管理' }).click()
   await page.getByRole('navigation', { name: '后台功能' }).getByRole('button', { name: 'BOM 管理' }).click()
   await page.getByRole('button', { name: '新建型号' }).click()
   const modelCode = `BOM-e2e-${randomBytes(5).toString('hex')}`

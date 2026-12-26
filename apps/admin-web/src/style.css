@@ -74,7 +74,7 @@ select:disabled, input:disabled { cursor: not-allowed; }
 }
 .brand-home { padding: var(--space-1) var(--space-2); border: 0; background: none; text-align: left; cursor: pointer; }
 .brand-home small { color: var(--mes-rail-muted); }
-.sidebar nav { display: grid; gap: var(--space-1); margin-top: var(--space-8); }
+.sidebar nav { overflow-y: auto; min-height: 0; display: grid; gap: var(--space-1); margin-top: var(--space-8); }
 .sidebar nav button, .page-results button {
   display: flex; align-items: center; gap: var(--space-3); min-height: 42px; padding: var(--space-2) var(--space-3);
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
@@ -307,3 +307,25 @@ select:disabled, input:disabled { cursor: not-allowed; }
 }
 
 .warehouse-table .el-table__row { cursor: pointer; }
+
+/* ERP 导航 */
+.workspace { --sidebar-width: 216px; }
+.workspace.collapsed { --sidebar-width: 72px; }
+.rail-head, .rail-toggle, .mobile-link { display: flex; align-items: center; gap: 12px; }
+.rail-head { justify-content: space-between; }
+.rail-toggle { cursor: pointer; background: transparent; color: var(--mes-rail-muted); border: 0; font-size: 19px; padding: 9px; border-radius: 6px; }
+.rail-toggle:hover, .sidebar nav button.active { color: white; background: #20334e; }
+.sidebar nav { margin-block: 16px; scrollbar-width: thin; scrollbar-color: #435875 transparent; }
+.sidebar nav .sidebar-subnav button { min-height: 35px; font-size: .86rem; padding-left: 20px; }
+.sidebar-subnav small, .page-results small { margin-left: auto; opacity: .76; font-size: 11px; }
+.collapsed .rail-head, .collapsed .sidebar nav button, .collapsed .mobile-link { justify-content: center; }
+.collapsed .brand-home { display: none; }
+.planned-page { padding: 24px; }
+.page-results { max-height: 52dvh; overflow-y: auto; }
+@media (max-width: 760px) {
+  .rail-head { justify-content: flex-start; }
+  .collapsed .rail-head { justify-content: flex-start; }
+  .sidebar nav { display: grid; grid-template-columns: 1fr; max-height: 38dvh; margin-block: 6px; }
+  .collapsed .sidebar nav { display: flex; }
+  .sidebar-group, .sidebar-subnav { display: grid; }
+}

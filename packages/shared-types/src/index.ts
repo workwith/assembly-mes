@@ -8,7 +8,7 @@ export type CreateUser = Schemas['CreateUser']
 export type Team = Schemas['TeamView']
 export type Role = Schemas['RoleView']
 export type AuditEvent = Schemas['AuditView']
-export type BomMapping = Schemas['Mapping'] & { craftsman?: boolean }
+export type BomMapping = Omit<Schemas['Mapping'], 'craftsman'> & { craftsman?: boolean }
 export type BomProduct = Schemas['ProductView']
 export type BomVersion = Schemas['VersionView']
 export type BomNode = Schemas['NodeView']
@@ -55,7 +55,7 @@ export type WarehouseStock = Schemas['StockView']
 export type WarehouseStockDetail = Schemas['StockDetail']
 export type WarehouseStockPage = Schemas['StockPage']
 export type WarehouseStockInput = Pick<WarehouseStock, 'category_id' | 'name' | 'specification' | 'rack' | 'level' | 'slot'>
-  & { quantity?: number, revision?: number, remove_photo?: boolean }
+  & { quantity?: number | string, revision?: number, remove_photo?: boolean, adjustment_note?: string }
 export type WarehouseArrival = Schemas['ArrivalView']
 export type WarehouseArrivalPage = Schemas['ArrivalPage']
 export type WarehouseArrivalInput = Omit<WarehouseArrival, 'id' | 'operator_id' | 'operator_name' | 'created_at' | 'photo_urls'>
@@ -86,4 +86,31 @@ export interface PickLine {
   image: string | null
   history: { id: number; actor: string; partner: string; time: string; kind: 'pick' | 'short'
     quantity: string; note: string; photo: string | null }[]
+}
+
+export type CatalogInput = Required<Schemas['CatalogInput']>
+export interface CatalogEntry extends CatalogInput {
+  id: number
+  total: string
+  locations: WarehouseStock[]
+}
+export interface InventoryCommand {
+  request_key: string
+  kind: 'in' | 'out'
+  reason: string
+  reference: string
+  note: string
+  lines: { stock_id: number; revision: number; quantity: string }[]
+}
+export interface InventoryDocument {
+  id: number
+  number: string
+  kind: 'in' | 'out' | 'opening' | 'adjust'
+  reason: string
+  reference: string
+  note: string
+  operator: string
+  time: string
+  lines: { stock_id: number; code: string; name: string; specification: string; location: string
+    unit: string; delta: string; before: string; balance: string }[]
 }

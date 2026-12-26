@@ -152,12 +152,12 @@ async function save() {
           </template>
         </el-table-column>
         <el-table-column label="备件名称" min-width="145">
-          <template #default="{ row }"><strong>{{ stockName(row) }}</strong></template>
+          <template #default="{ row }"><strong>{{ stockName(row) }}</strong> {{ row.code }}</template>
         </el-table-column>
         <el-table-column label="分类" min-width="110"><template #default="{ row }">{{ categoryNames.get(row.category_id) ?? '—' }}</template></el-table-column>
         <el-table-column prop="specification" label="规格" min-width="135" />
         <el-table-column label="库位" min-width="175"><template #default="{ row }">{{ stockLocation(row) }}</template></el-table-column>
-        <el-table-column prop="quantity" label="数量" width="100" align="right" />
+        <el-table-column label="数量" min-width="120" align="right"><template #default="{row}">{{ row.quantity }} {{ row.unit }}</template></el-table-column>
         <el-table-column label="操作" fixed="right" width="146">
           <template #default="{ row }">
             <el-button link type="primary" :icon="View" @click.stop="detail?.show(row)">查看</el-button>
@@ -178,6 +178,8 @@ async function save() {
       :close-on-click-modal="false" :close-on-press-escape="!saving && !categorySaving" :show-close="!saving && !categorySaving">
       <form @submit.prevent="save()">
         <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon role="alert" />
+        <p v-if="editing?.catalog_id">{{ editing.code }} · 请通过出入库单调整库存，此处可维护照片。</p>
+        <template v-else>
         <p class="drawer-caption">填写任意一项或上传照片即可保存，未命名备件自动显示编号。</p>
         <div class="form-grid">
           <label>备件名称<el-input v-model="fields.name" maxlength="160" placeholder="选填" /></label>
@@ -185,7 +187,8 @@ async function save() {
           <label>分类<el-select v-model="fields.category_id" aria-label="备件分类" placeholder="未分类" clearable :value-on-clear="null">
             <el-option v-for="category in categories" :key="category.id" :value="category.id" :label="category.name" />
           </el-select></label>
-          <label>数量<el-input v-model="quantity" inputmode="numeric" maxlength="10" placeholder="留空为 0" /></label>
+          <label>数量<el-input v-model="quantity" inputmode="decimal" maxlength="19" placeholder="留空为 0" /></label>
+          <label v-if="editing && String(editing.quantity) !== quantity">调整原因<el-input v-model="fields.adjustment_note" maxlength="500" placeholder="选填，会写入调整单" /></label>
           <label>货架<el-input v-model="fields.rack" maxlength="60" /></label>
           <label>层号<el-input v-model="fields.level" maxlength="30" /></label>
           <label>位号<el-input v-model="fields.slot" maxlength="30" /></label>
@@ -194,6 +197,7 @@ async function save() {
           <el-input v-model="newCategory" maxlength="80" aria-label="新分类名称" placeholder="新分类名称，保存时自动创建" @keydown.enter.prevent="addCategory()" />
           <el-button :disabled="!newCategory.trim() || saving" :loading="categorySaving" @click="addCategory()">新建分类</el-button>
         </div>
+        </template>
         <div class="stock-photo-edit">
           <el-image v-if="editing?.photo_url && !fields.remove_photo && !replacement" class="stock-photo" :src="editing.photo_url"
             :preview-src-list="[editing.photo_url]" alt="当前照片" fit="cover" @click.stop preview-teleported />

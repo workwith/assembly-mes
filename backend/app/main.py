@@ -11,6 +11,7 @@ from app.modules.routing.api import router as routing_router
 from app.modules.production.api import router as production_router
 from app.modules.production.workbench import router as workbench_router
 from app.modules.warehouse.picking import router as picking_router
+from app.modules.warehouse.inventory import router as inventory_router
 from app.modules.warehouse.api import router as warehouse_router
 
 app = FastAPI(
@@ -24,6 +25,7 @@ app.include_router(production_router, prefix="/api/v1")
 app.include_router(workbench_router, prefix="/api/v1")
 app.include_router(assembly_router, prefix="/api/v1")
 app.include_router(warehouse_router, prefix="/api/v1")
+app.include_router(inventory_router, prefix="/api/v1")
 app.include_router(picking_router, prefix="/api/v1")
 
 
